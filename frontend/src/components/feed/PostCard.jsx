@@ -1,11 +1,14 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import { AnimatePresence, motion } from 'motion/react';
 import { 
   ThumbsUp, Heart, MessageSquare, Repeat2, Send, Bookmark, MoreHorizontal, 
   ChevronLeft, ChevronRight, Smile, CheckCircle2, Share2, 
-  Trash2, Flag, Check, UserPlus, Globe
+  Trash2, Flag, Check, UserPlus, Globe, X
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { dropdownVariants, EASE_OUT_EXPO, SPRING_SNAPPY } from '../../utils/motionPresets';
+import { AnimatedCounter } from '../common/MotionPrimitives';
 import api from '../../services/api';
 
 const formatTime = (ts) => {
@@ -26,8 +29,8 @@ const formatTime = (ts) => {
   }
 };
 
-export default function PostCard({ post, onDeletePost }) {
-  const { user, profile } = useAuth();
+export default function PostCard({ post, onDeletePost, onRepostChange }) {
+  const { user, profile, refreshUser } = useAuth();
   const author = post.author || {};
   const images = post.images && post.images.length > 0 ? post.images : [];
 
@@ -36,8 +39,8 @@ export default function PostCard({ post, onDeletePost }) {
   const [isLiked, setIsLiked] = useState(post.is_liked || false);
   const [savesCount, setSavesCount] = useState(post.saves_count || 0);
   const [isSaved, setIsSaved] = useState(post.is_saved || false);
-  const [repostsCount, setRepostsCount] = useState(post.shares_count || 3);
-  const [isReposted, setIsReposted] = useState(false);
+  const [repostsCount, setRepostsCount] = useState(post.shares_count ?? 0);
+  const [isReposted, setIsReposted] = useState(Boolean(post.is_reposted));
   const [isFollowing, setIsFollowing] = useState(author?.is_following || false);
 
   const handleToggleFollow = async () => {
@@ -46,7 +49,9 @@ export default function PostCard({ post, onDeletePost }) {
     if (!author?.username) return;
     try {
       await api.post(`/profiles/${author.username}/follow/`);
+      if (refreshUser) refreshUser();
     } catch (e) {
+      setIsFollowing(!nextState);
       console.warn('Could not toggle follow', e);
     }
   };
@@ -54,16 +59,32 @@ export default function PostCard({ post, onDeletePost }) {
   // Expandable caption
   const [isExpanded, setIsExpanded] = useState(false);
 
-  // Media carousel & scrolling
+  // Media carousel, drag-to-scroll & wide photo lightbox
   const [currentMediaIdx, setCurrentMediaIdx] = useState(0);
+  const [isDraggingGallery, setIsDraggingGallery] = useState(false);
+  const [lightboxIdx, setLightboxIdx] = useState(null);
+  const [lightboxDir, setLightboxDir] = useState(1);
   const scrollRef = useRef(null);
+  const dragStateRef = useRef({
+    active: false,
+    startX: 0,
+    startScrollLeft: 0,
+    lastX: 0,
+    lastTime: 0,
+    velocity: 0,
+    moved: false,
+  });
+  const glideRafRef = useRef(null);
 
   // Comments
   const [comments, setComments] = useState(post.top_comments || []);
   const [commentsCount, setCommentsCount] = useState(post.comments_count || 0);
   const [newComment, setNewComment] = useState('');
   const [showComments, setShowComments] = useState(false);
+  const [loadingComments, setLoadingComments] = useState(false);
+  const [commentsLoaded, setCommentsLoaded] = useState(false);
   const [submittingComment, setSubmittingComment] = useState(false);
+  const [sendPulse, setSendPulse] = useState(0);
 
   // Poll
   const [pollOptions, setPollOptions] = useState(post.poll_options || []);
@@ -91,11 +112,32 @@ export default function PostCard({ post, onDeletePost }) {
   };
 
   // Toggle Repost
-  const handleToggleRepost = () => {
-    const next = !isReposted;
+  const handleToggleRepost = async () => {
+    const prevReposted = isReposted;
+    const prevCount = repostsCount;
+    const next = !prevReposted;
     setIsReposted(next);
     setRepostsCount(prev => next ? prev + 1 : Math.max(0, prev - 1));
-    showToast(next ? 'Reposted to your campus network!' : 'Removed repost');
+
+    try {
+      const res = await api.post(`/posts/${post.id}/repost/`);
+      const confirmedReposted = Boolean(res.data?.reposted);
+      const confirmedCount = typeof res.data?.shares_count === 'number'
+        ? res.data.shares_count
+        : (next ? prevCount + 1 : Math.max(0, prevCount - 1));
+      setIsReposted(confirmedReposted);
+      setRepostsCount(confirmedCount);
+      showToast(confirmedReposted ? 'Reposted to your profile!' : 'Removed repost');
+      if (onRepostChange) {
+        onRepostChange(post.id, confirmedReposted, confirmedCount);
+      }
+      if (refreshUser) refreshUser();
+    } catch (e) {
+      setIsReposted(prevReposted);
+      setRepostsCount(prevCount);
+      showToast('Could not update repost. Please try again.');
+      console.warn('Repost toggle failed', e);
+    }
   };
 
   // Toggle Save
@@ -161,8 +203,29 @@ export default function PostCard({ post, onDeletePost }) {
 
   const totalPollVotes = pollOptions.reduce((acc, curr) => acc + (curr.votes || 0), 0);
 
+  // Toggle & fetch all comments
+  const handleToggleComments = async () => {
+    const nextOpen = !showComments;
+    setShowComments(nextOpen);
+    if (nextOpen && !commentsLoaded) {
+      setLoadingComments(true);
+      try {
+        const res = await api.get(`/posts/${post.id}/comments/`);
+        if (Array.isArray(res.data)) {
+          setComments(res.data);
+          setCommentsLoaded(true);
+        }
+      } catch {
+        // Keep top_comments fallback if offline
+      } finally {
+        setLoadingComments(false);
+      }
+    }
+  };
+
   // Share link
   const handleShare = () => {
+    setSendPulse((p) => p + 1);
     navigator.clipboard.writeText(window.location.origin + `/#post-${post.id}`);
     setMenuOpen(false);
     showToast('Post link copied to clipboard!');
@@ -189,6 +252,120 @@ export default function PostCard({ post, onDeletePost }) {
       behavior: 'smooth'
     });
   };
+
+  const smoothScrollTo = (targetLeft, duration = 340) => {
+    const el = scrollRef.current;
+    if (!el) return;
+    if (glideRafRef.current) cancelAnimationFrame(glideRafRef.current);
+
+    const startLeft = el.scrollLeft;
+    const distance = targetLeft - startLeft;
+    if (Math.abs(distance) < 1) {
+      setIsDraggingGallery(false);
+      return;
+    }
+
+    const startTime = performance.now();
+    const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
+
+    const step = (now) => {
+      const elapsed = now - startTime;
+      const progress = Math.min(1, elapsed / duration);
+      el.scrollLeft = startLeft + distance * easeOutCubic(progress);
+      if (progress < 1) {
+        glideRafRef.current = requestAnimationFrame(step);
+      } else {
+        glideRafRef.current = null;
+        setIsDraggingGallery(false);
+      }
+    };
+    glideRafRef.current = requestAnimationFrame(step);
+  };
+
+  const handleGalleryMouseDown = (e) => {
+    if (e.button !== 0 || !scrollRef.current) return;
+    if (glideRafRef.current) {
+      cancelAnimationFrame(glideRafRef.current);
+      glideRafRef.current = null;
+    }
+    const now = performance.now();
+    dragStateRef.current = {
+      active: true,
+      startX: e.clientX,
+      startScrollLeft: scrollRef.current.scrollLeft,
+      lastX: e.clientX,
+      lastTime: now,
+      velocity: 0,
+      moved: false,
+    };
+    setIsDraggingGallery(true);
+  };
+
+  const handleGalleryMouseMove = (e) => {
+    if (!dragStateRef.current.active || !scrollRef.current) return;
+    const now = performance.now();
+    const dx = e.clientX - dragStateRef.current.startX;
+    const dt = Math.max(1, now - dragStateRef.current.lastTime);
+    dragStateRef.current.velocity = (e.clientX - dragStateRef.current.lastX) / dt;
+    dragStateRef.current.lastX = e.clientX;
+    dragStateRef.current.lastTime = now;
+
+    if (Math.abs(dx) > 5) {
+      dragStateRef.current.moved = true;
+    }
+    scrollRef.current.scrollLeft = dragStateRef.current.startScrollLeft - dx;
+  };
+
+  const endGalleryDrag = () => {
+    if (!dragStateRef.current.active) return;
+    const wasMoved = dragStateRef.current.moved;
+    const velocity = dragStateRef.current.velocity;
+    dragStateRef.current.active = false;
+
+    if (wasMoved && scrollRef.current && images.length > 1) {
+      const el = scrollRef.current;
+      const firstChild = el.firstElementChild;
+      const cardWidth = firstChild ? firstChild.offsetWidth + 12 : el.offsetWidth * 0.9;
+      // Project scroll position slightly using release velocity for natural momentum
+      const projected = el.scrollLeft - velocity * 140;
+      const targetIdx = Math.min(images.length - 1, Math.max(0, Math.round(projected / cardWidth)));
+      smoothScrollTo(targetIdx * cardWidth, 320);
+    } else {
+      setIsDraggingGallery(false);
+    }
+  };
+
+  const stepLightbox = (dir) => {
+    if (images.length <= 1) return;
+    setLightboxDir(dir);
+    setLightboxIdx((prev) => {
+      if (prev === null) return null;
+      return (prev + dir + images.length) % images.length;
+    });
+  };
+
+  useEffect(() => {
+    return () => {
+      if (glideRafRef.current) cancelAnimationFrame(glideRafRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (lightboxIdx === null) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setLightboxIdx(null);
+      } else if (e.key === 'ArrowRight' && images.length > 1) {
+        setLightboxDir(1);
+        setLightboxIdx((prev) => (prev === null ? null : (prev + 1) % images.length));
+      } else if (e.key === 'ArrowLeft' && images.length > 1) {
+        setLightboxDir(-1);
+        setLightboxIdx((prev) => (prev === null ? null : (prev - 1 + images.length) % images.length));
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [lightboxIdx, images.length]);
 
   // Format content to highlight Gautam Buddha University, hashtags, and mentions
   const renderFormattedContent = (text) => {
@@ -238,8 +415,19 @@ export default function PostCard({ post, onDeletePost }) {
   };
 
   return (
-    <article className="bg-white rounded-2xl border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.02)] overflow-hidden transition-all duration-200">
-      
+    <article className="bg-white rounded-2xl border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.02)] hover:shadow-[0_8px_24px_rgba(15,23,42,0.06)] overflow-hidden transition-shadow duration-200">
+      {post.reposted_by && (
+        <div className="px-4 pt-3 pb-1 flex items-center gap-1.5 text-xs font-semibold text-emerald-700 border-b border-slate-50 bg-emerald-50/40">
+          <Repeat2 className="w-3.5 h-3.5 shrink-0" />
+          <Link
+            to={`/profile/${post.reposted_by.username}`}
+            className="hover:underline truncate"
+          >
+            {post.reposted_by.display_name || post.reposted_by.username} reposted
+          </Link>
+        </div>
+      )}
+
       {/* 1. Header Row (Matches Screenshot with Avatar, Headline, Timestamp, and Connect Button) */}
       <div className="p-4 pb-2.5 flex items-start justify-between gap-3">
         <div className="flex items-start gap-3 min-w-0">
@@ -293,7 +481,7 @@ export default function PostCard({ post, onDeletePost }) {
               ) : (
                 <>
                   <UserPlus className="w-3.5 h-3.5 stroke-[2.5]" />
-                  <span>Follow</span>
+                  <span>{author?.follows_me ? 'Follow Back' : 'Follow'}</span>
                 </>
               )}
             </button>
@@ -307,8 +495,15 @@ export default function PostCard({ post, onDeletePost }) {
               <MoreHorizontal className="w-5 h-5" />
             </button>
 
-            {menuOpen && (
-              <div className="absolute right-0 mt-1 w-48 bg-white rounded-xl shadow-xl border border-slate-100 py-1.5 z-30">
+            <AnimatePresence>
+              {menuOpen && (
+                <motion.div
+                  variants={dropdownVariants}
+                  initial="initial"
+                  animate="animate"
+                  exit="exit"
+                  className="absolute right-0 mt-1 w-48 bg-white rounded-xl shadow-xl border border-slate-100 py-1.5 z-30 origin-top-right"
+                >
                 <button
                   onClick={handleShare}
                   className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2"
@@ -341,8 +536,9 @@ export default function PostCard({ post, onDeletePost }) {
                     <Trash2 className="w-3.5 h-3.5 text-rose-500" /> Delete Post
                   </button>
                 )}
-              </div>
-            )}
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
         </div>
       </div>
@@ -355,17 +551,30 @@ export default function PostCard({ post, onDeletePost }) {
       {/* 3. Media Gallery with Scrollable Images (Matches Screenshot with 1/16 Badge) */}
       {images.length > 0 && (
         <div className="relative group px-4 pb-2">
-          {/* Scrollable Container with Snap */}
+          {/* Scrollable Container with Drag-to-Scroll & Snap */}
           <div
             ref={scrollRef}
             onScroll={handleGalleryScroll}
-            className={`flex gap-3 overflow-x-auto scrollbar-none snap-x snap-mandatory scroll-smooth rounded-2xl ${
-              images.length === 1 ? '' : 'cursor-grab active:cursor-grabbing'
+            onMouseDown={handleGalleryMouseDown}
+            onMouseMove={handleGalleryMouseMove}
+            onMouseUp={endGalleryDrag}
+            onMouseLeave={endGalleryDrag}
+            className={`flex gap-3 overflow-x-auto scrollbar-none rounded-2xl select-none ${
+              isDraggingGallery ? '' : 'snap-x snap-mandatory scroll-smooth'
+            } ${
+              images.length === 1 ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'
             }`}
           >
             {images.map((imgUrl, idx) => (
               <div
                 key={idx}
+                onClick={() => {
+                  if (dragStateRef.current.moved) {
+                    dragStateRef.current.moved = false;
+                    return;
+                  }
+                  setLightboxIdx(idx);
+                }}
                 className={`snap-start shrink-0 relative aspect-[4/3] sm:aspect-[16/10] overflow-hidden rounded-2xl bg-slate-950 shadow-xs ${
                   images.length === 1 ? 'w-full' : 'w-[88%] sm:w-[90%]'
                 }`}
@@ -373,7 +582,8 @@ export default function PostCard({ post, onDeletePost }) {
                 <img
                   src={imgUrl}
                   alt={`Post image ${idx + 1}`}
-                  className="w-full h-full object-cover select-none"
+                  draggable={false}
+                  className="w-full h-full object-cover select-none pointer-events-none"
                   loading="lazy"
                 />
               </div>
@@ -442,9 +652,11 @@ export default function PostCard({ post, onDeletePost }) {
                   onClick={() => handleVotePoll(opt.id)}
                   className="w-full relative overflow-hidden rounded-xl border border-slate-200/80 bg-white hover:border-indigo-400 p-2.5 text-left text-xs font-semibold text-slate-800 transition-all group cursor-pointer"
                 >
-                  <div
-                    className="absolute left-0 top-0 bottom-0 bg-indigo-50 group-hover:bg-indigo-100/70 transition-all duration-300"
-                    style={{ width: `${pct}%` }}
+                  <motion.div
+                    className="absolute left-0 top-0 bottom-0 bg-indigo-50 group-hover:bg-indigo-100/70"
+                    initial={false}
+                    animate={{ width: `${pct}%` }}
+                    transition={{ duration: 0.35, ease: EASE_OUT_EXPO }}
                   />
                   <div className="relative flex justify-between items-center z-10">
                     <span className="font-medium text-slate-800">{opt.text}</span>
@@ -481,16 +693,16 @@ export default function PostCard({ post, onDeletePost }) {
         <div className="flex items-center gap-2 font-medium">
           {commentsCount > 0 && (
             <span 
-              onClick={() => setShowComments(!showComments)}
+              onClick={handleToggleComments}
               className="hover:text-slate-800 hover:underline cursor-pointer"
             >
-              {commentsCount} comments
+              <AnimatedCounter value={commentsCount} /> comments
             </span>
           )}
           {commentsCount > 0 && repostsCount > 0 && <span>•</span>}
           {repostsCount > 0 && (
             <span className="hover:text-slate-800 hover:underline cursor-pointer">
-              {repostsCount} reposts
+              <AnimatedCounter value={repostsCount} /> reposts
             </span>
           )}
         </div>
@@ -499,60 +711,118 @@ export default function PostCard({ post, onDeletePost }) {
       {/* 6. Four Bottom Action Buttons (Like, Comment, Repost, Send - Matches Screenshot) */}
       <div className="px-1 sm:px-2 py-1 grid grid-cols-4 gap-0.5 sm:gap-1">
         {/* Like */}
-        <button
+        <motion.button
+          whileHover={{ y: -1 }}
+          whileTap={{ scale: 0.92 }}
+          transition={SPRING_SNAPPY}
           onClick={handleToggleLike}
-          className={`flex items-center justify-center gap-1 sm:gap-1.5 py-2 sm:py-2.5 rounded-xl text-[11px] sm:text-xs font-semibold transition-all cursor-pointer ${
+          className={`flex items-center justify-center gap-1 sm:gap-1.5 py-2 sm:py-2.5 rounded-xl text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer ${
             isLiked
               ? 'text-[#0a66c2] font-bold bg-blue-50/50'
               : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
           }`}
         >
-          <ThumbsUp className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${isLiked ? 'fill-[#0a66c2]' : ''}`} />
+          <motion.span
+            animate={isLiked ? { scale: [1, 1.32, 0.95, 1], rotate: [0, -14, 6, 0] } : { scale: 1, rotate: 0 }}
+            transition={{ duration: 0.32, ease: EASE_OUT_EXPO }}
+            className="inline-flex"
+          >
+            <ThumbsUp className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${isLiked ? 'fill-[#0a66c2]' : ''}`} />
+          </motion.span>
           <span>Like</span>
-        </button>
+        </motion.button>
 
         {/* Comment */}
-        <button
-          onClick={() => setShowComments(!showComments)}
-          className="flex items-center justify-center gap-1 sm:gap-1.5 py-2 sm:py-2.5 rounded-xl text-[11px] sm:text-xs font-semibold text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-all cursor-pointer"
+        <motion.button
+          whileHover={{ y: -1 }}
+          whileTap={{ scale: 0.92 }}
+          transition={SPRING_SNAPPY}
+          onClick={handleToggleComments}
+          className={`flex items-center justify-center gap-1 sm:gap-1.5 py-2 sm:py-2.5 rounded-xl text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer ${
+            showComments
+              ? 'text-[#0a66c2] font-bold bg-blue-50/50'
+              : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+          }`}
         >
-          <MessageSquare className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+          <motion.span
+            animate={showComments ? { scale: [1, 1.22, 1], y: [0, -1.5, 0] } : { scale: 1, y: 0 }}
+            transition={{ duration: 0.25, ease: EASE_OUT_EXPO }}
+            className="inline-flex"
+          >
+            <MessageSquare className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${showComments ? 'fill-blue-500/15' : ''}`} />
+          </motion.span>
           <span>Comment</span>
-        </button>
+        </motion.button>
 
         {/* Repost */}
-        <button
+        <motion.button
+          whileHover={{ y: -1 }}
+          whileTap={{ scale: 0.92 }}
+          transition={SPRING_SNAPPY}
           onClick={handleToggleRepost}
-          className={`flex items-center justify-center gap-1 sm:gap-1.5 py-2 sm:py-2.5 rounded-xl text-[11px] sm:text-xs font-semibold transition-all cursor-pointer ${
+          className={`flex items-center justify-center gap-1 sm:gap-1.5 py-2 sm:py-2.5 rounded-xl text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer ${
             isReposted
               ? 'text-emerald-600 font-bold bg-emerald-50/50'
               : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
           }`}
         >
-          <Repeat2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+          <motion.span
+            animate={isReposted ? { rotate: 180, scale: [1, 1.2, 1] } : { rotate: 0, scale: 1 }}
+            transition={SPRING_SNAPPY}
+            className="inline-flex"
+          >
+            <Repeat2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+          </motion.span>
           <span>Repost</span>
-        </button>
+        </motion.button>
 
         {/* Send */}
-        <button
+        <motion.button
+          whileHover={{ y: -1 }}
+          whileTap={{ scale: 0.92 }}
+          transition={SPRING_SNAPPY}
           onClick={handleShare}
-          className="flex items-center justify-center gap-1 sm:gap-1.5 py-2 sm:py-2.5 rounded-xl text-[11px] sm:text-xs font-semibold text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-all cursor-pointer"
+          className="flex items-center justify-center gap-1 sm:gap-1.5 py-2 sm:py-2.5 rounded-xl text-[11px] sm:text-xs font-semibold text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors cursor-pointer"
         >
-          <Send className="w-3.5 h-3.5 sm:w-4 sm:h-4 -rotate-12" />
+          <motion.span
+            key={sendPulse}
+            initial={sendPulse > 0 ? { x: 0, y: 0, scale: 1 } : false}
+            animate={sendPulse > 0 ? { x: [0, 4, 0], y: [0, -4, 0], scale: [1, 1.15, 1] } : { x: 0, y: 0, scale: 1 }}
+            transition={{ duration: 0.3, ease: EASE_OUT_EXPO }}
+            className="inline-flex"
+          >
+            <Send className="w-3.5 h-3.5 sm:w-4 sm:h-4 -rotate-12" />
+          </motion.span>
           <span>Send</span>
-        </button>
+        </motion.button>
       </div>
 
       {/* Floating Action Toast */}
-      {toastMessage && (
-        <div className="mx-4 mb-3 py-1.5 px-3 bg-slate-900 text-white text-xs font-medium rounded-lg text-center shadow-lg animate-in fade-in duration-200">
-          {toastMessage}
-        </div>
-      )}
+      <AnimatePresence>
+        {toastMessage && (
+          <motion.div
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.18 }}
+            className="mx-4 mb-3 py-1.5 px-3 bg-slate-900 text-white text-xs font-medium rounded-lg text-center shadow-lg"
+          >
+            {toastMessage}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* 7. Comments Section (Toggled by Comment button) */}
-      {showComments && (
-        <div className="px-4 pt-2 pb-4 border-t border-slate-100 bg-slate-50/40 space-y-3">
+      <AnimatePresence initial={false}>
+        {showComments && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.28, ease: EASE_OUT_EXPO }}
+            className="overflow-hidden border-t border-slate-100 bg-slate-50/40"
+          >
+            <div className="px-4 pt-2 pb-4 space-y-3">
           {/* Add Comment Input */}
           <form onSubmit={handleAddComment} className="flex items-center gap-2 pt-2">
             <img
@@ -571,37 +841,177 @@ export default function PostCard({ post, onDeletePost }) {
               <Smile className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2" />
             </div>
             {newComment.trim() && (
-              <button
+              <motion.button
                 type="submit"
+                whileTap={{ scale: 0.94 }}
                 disabled={submittingComment}
-                className="px-3 py-1.5 rounded-full text-xs font-bold text-white bg-[#0a66c2] hover:bg-blue-700 transition-colors shrink-0"
+                className="px-3 py-1.5 rounded-full text-xs font-bold text-white bg-[#0a66c2] hover:bg-blue-700 transition-colors shrink-0 cursor-pointer"
               >
                 Post
-              </button>
+              </motion.button>
             )}
           </form>
 
-          {/* Comment list */}
-          <div className="space-y-2 mt-2">
-            {comments.map((c, i) => (
-              <div key={c.id || i} className="flex items-start gap-2.5 text-xs">
-                <img
-                  src={c.author_avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${c.author_username || i}`}
-                  alt=""
-                  className="w-7 h-7 rounded-full object-cover shrink-0 mt-0.5"
-                />
-                <div className="flex-1 bg-white p-2.5 rounded-2xl border border-slate-100">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-slate-900">{c.author_name || c.author_username}</span>
-                    <span className="text-[10px] text-slate-400">{c.created_at || '1h ago'}</span>
+          {/* Scrollable All-Comments List */}
+          <div className="max-h-72 overflow-y-auto pr-1 space-y-2 mt-2">
+            {loadingComments ? (
+              <div className="space-y-2 py-1">
+                {[1, 2].map((sk) => (
+                  <div key={sk} className="flex items-start gap-2.5 animate-pulse">
+                    <div className="w-7 h-7 rounded-full bg-slate-200 shrink-0" />
+                    <div className="flex-1 h-12 rounded-2xl bg-slate-200/70" />
                   </div>
-                  <p className="text-slate-700 mt-1 leading-relaxed">{c.content}</p>
-                </div>
+                ))}
               </div>
-            ))}
+            ) : comments.length === 0 ? (
+              <p className="text-[11px] text-slate-400 text-center py-3">
+                No comments yet. Be the first to comment!
+              </p>
+            ) : (
+              comments.map((c, i) => (
+                <motion.div
+                  key={c.id || i}
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.18, delay: Math.min(i * 0.025, 0.18), ease: EASE_OUT_EXPO }}
+                  className="space-y-1.5"
+                >
+                  <div className="flex items-start gap-2.5 text-xs">
+                    <img
+                      src={c.author_avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${c.author_username || i}`}
+                      alt=""
+                      className="w-7 h-7 rounded-full object-cover shrink-0 mt-0.5"
+                    />
+                    <div className="flex-1 bg-white p-2.5 rounded-2xl border border-slate-100">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-slate-900">{c.author_name || c.author_username}</span>
+                        <span className="text-[10px] text-slate-400 shrink-0">{formatTime(c.created_at) || '1h ago'}</span>
+                      </div>
+                      <p className="text-slate-700 mt-1 leading-relaxed">{c.content}</p>
+                    </div>
+                  </div>
+                  {Array.isArray(c.replies) && c.replies.length > 0 && (
+                    <div className="pl-9 space-y-1.5">
+                      {c.replies.map((r, ri) => (
+                        <div key={r.id || ri} className="flex items-start gap-2 text-xs">
+                          <img
+                            src={r.author_avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${r.author_username || ri}`}
+                            alt=""
+                            className="w-6 h-6 rounded-full object-cover shrink-0 mt-0.5"
+                          />
+                          <div className="flex-1 bg-white/80 p-2 rounded-2xl border border-slate-100">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-bold text-slate-900">{r.author_name || r.author_username}</span>
+                              <span className="text-[10px] text-slate-400 shrink-0">{formatTime(r.created_at) || '1h ago'}</span>
+                            </div>
+                            <p className="text-slate-700 mt-0.5 leading-relaxed">{r.content}</p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </motion.div>
+              ))
+            )}
           </div>
-        </div>
-      )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Wide Photo Lightbox */}
+      <AnimatePresence>
+        {lightboxIdx !== null && images[lightboxIdx] && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            onClick={() => setLightboxIdx(null)}
+            className="fixed inset-0 z-[100] bg-black/92 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6"
+          >
+            {/* Top Controls */}
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="absolute top-4 right-4 left-4 flex items-center justify-between pointer-events-none z-10"
+            >
+              {images.length > 1 ? (
+                <div className="px-3 py-1.5 rounded-full bg-black/65 text-white text-xs font-semibold tracking-wider pointer-events-auto">
+                  {lightboxIdx + 1} / {images.length}
+                </div>
+              ) : (
+                <div />
+              )}
+              <button
+                type="button"
+                onClick={() => setLightboxIdx(null)}
+                className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition-colors cursor-pointer pointer-events-auto"
+                title="Close photo view"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Previous Arrow */}
+            {images.length > 1 && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  stepLightbox(-1);
+                }}
+                className="absolute left-3 sm:left-6 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/15 hover:bg-white/30 text-white flex items-center justify-center transition-colors cursor-pointer z-10"
+                title="Previous photo"
+              >
+                <ChevronLeft className="w-6 h-6" />
+              </button>
+            )}
+
+            {/* Wide Photo with Smooth Slide & Drag Swipe */}
+            <AnimatePresence mode="popLayout" initial={false}>
+              <motion.img
+                key={lightboxIdx}
+                src={images[lightboxIdx]}
+                alt={`Post image ${lightboxIdx + 1}`}
+                initial={{ opacity: 0, x: lightboxDir * 48, scale: 0.98 }}
+                animate={{ opacity: 1, x: 0, scale: 1 }}
+                exit={{ opacity: 0, x: lightboxDir * -48, scale: 0.98 }}
+                transition={{ duration: 0.24, ease: EASE_OUT_EXPO }}
+                drag={images.length > 1 ? 'x' : false}
+                dragConstraints={{ left: 0, right: 0 }}
+                dragElastic={0.22}
+                onDragEnd={(_, info) => {
+                  if (info.offset.x < -60 || info.velocity.x < -300) {
+                    stepLightbox(1);
+                  } else if (info.offset.x > 60 || info.velocity.x > 300) {
+                    stepLightbox(-1);
+                  }
+                }}
+                onClick={(e) => e.stopPropagation()}
+                draggable={false}
+                className={`max-w-[94vw] sm:max-w-[88vw] max-h-[86vh] w-auto h-auto object-contain rounded-xl shadow-2xl select-none ${
+                  images.length > 1 ? 'cursor-grab active:cursor-grabbing' : ''
+                }`}
+              />
+            </AnimatePresence>
+
+            {/* Next Arrow */}
+            {images.length > 1 && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  stepLightbox(1);
+                }}
+                className="absolute right-3 sm:right-6 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/15 hover:bg-white/30 text-white flex items-center justify-center transition-colors cursor-pointer z-10"
+                title="Next photo"
+              >
+                <ChevronRight className="w-6 h-6" />
+              </button>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
     </article>
   );

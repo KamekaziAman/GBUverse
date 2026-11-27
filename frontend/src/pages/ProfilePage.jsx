@@ -1,27 +1,82 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, useSearchParams, Link } from 'react-router-dom';
 import Header from '../components/layout/Header';
 import LeftSidebar from '../components/layout/LeftSidebar';
-import MobileNav from '../components/layout/MobileNav';
-import { 
-  User, Award, Edit3, CheckCircle2, Bookmark, Grid, 
-  BookOpen, Users, Flag, Sparkles, MapPin, Calendar, Check, X, Camera, Upload,
-  UserPlus, MessageSquare, Heart, MessageCircle, Copy, List, Play
+import {
+  User, Award, Edit3, CheckCircle2, Bookmark, Grid,
+  BookOpen, Users, Flag, Sparkles, MapPin, Calendar, Check, X, Camera, Upload, Loader2,
+  UserPlus, MessageSquare, Heart, MessageCircle, Copy, List, Play, Repeat2
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import PostCard from '../components/feed/PostCard';
+import { AnimatedCounter, PageReveal } from '../components/common/MotionPrimitives';
 import api from '../services/api';
+
+const DEFAULT_BANNER = 'https://images.unsplash.com/photo-1541339907198-e08756dedf3f?w=1200&auto=format&fit=crop&q=80';
+const DEFAULT_AVATAR = 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300&auto=format&fit=crop&q=80';
+const ALLOWED_DATA_MIMES = new Set(['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/gif']);
+
+const prepareImageDataUrl = (file, maxWidth, maxHeight) =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Could not read the selected image file.'));
+    reader.onload = (event) => {
+      const rawDataUrl = event.target?.result;
+      if (typeof rawDataUrl !== 'string') {
+        reject(new Error('Invalid image file data.'));
+        return;
+      }
+      // Keep small standard images as-is (preserves GIF animation / PNG transparency)
+      if (ALLOWED_DATA_MIMES.has(file.type.toLowerCase()) && file.size <= 900 * 1024) {
+        resolve(rawDataUrl);
+        return;
+      }
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, maxWidth / img.width, maxHeight / img.height);
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(rawDataUrl);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', 0.88));
+      };
+      img.onerror = () => reject(new Error('Unsupported or corrupted image file.'));
+      img.src = rawDataUrl;
+    };
+    reader.readAsDataURL(file);
+  });
+
+const formatStatCount = (count) => {
+  const num = Number(count) || 0;
+  if (num >= 1_000_000) return `${(num / 1_000_000).toFixed(2).replace(/\.?0+$/, '')}M`;
+  if (num >= 1_000) return `${(num / 1_000).toFixed(1).replace(/\.0$/, '')}K`;
+  return String(num);
+};
 
 export default function ProfilePage() {
   const { username } = useParams();
-  const { user, profile: myProfile, updateProfile } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { user, profile: myProfile, updateProfile, refreshUser } = useAuth();
 
-  const isOwnProfile = !username || username === user?.username || username === myProfile?.roll_number;
+  const isOwnProfile =
+    !username ||
+    username.toLowerCase() === (user?.username || '').toLowerCase() ||
+    (myProfile?.roll_number && username.toLowerCase() === myProfile.roll_number.toLowerCase());
 
   const [targetProfile, setTargetProfile] = useState(isOwnProfile ? myProfile : null);
   const [loadingProfile, setLoadingProfile] = useState(!isOwnProfile);
   const [isFollowing, setIsFollowing] = useState(false);
   const [followersCount, setFollowersCount] = useState(0);
+  const [connectionsModal, setConnectionsModal] = useState(null); // 'followers' | 'following' | null
+  const [connectionsList, setConnectionsList] = useState([]);
+  const [connectionsLoading, setConnectionsLoading] = useState(false);
 
   const [activeTab, setActiveTab] = useState('posts');
   const [postViewMode, setPostViewMode] = useState('grid'); // 'grid' | 'feed'
@@ -29,15 +84,20 @@ export default function ProfilePage() {
   const [userPosts, setUserPosts] = useState([]);
   const [savedPosts, setSavedPosts] = useState([]);
   const [editModalOpen, setEditModalOpen] = useState(false);
+  const [pfpModalOpen, setPfpModalOpen] = useState(false);
 
   const bannerInputRef = useRef(null);
   const avatarInputRef = useRef(null);
   const [bannerUploading, setBannerUploading] = useState(false);
   const [avatarUploading, setAvatarUploading] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [editError, setEditError] = useState('');
 
   const [editData, setEditData] = useState({
     display_name: myProfile?.display_name || '',
     bio: myProfile?.bio || '',
+    avatar: myProfile?.avatar || '',
+    cover_image: myProfile?.cover_image || '',
     skills: myProfile?.skills || [],
     interests: myProfile?.interests || [],
   });
@@ -164,12 +224,14 @@ export default function ProfilePage() {
   useEffect(() => {
     if (isOwnProfile) {
       setTargetProfile(myProfile);
-      setFollowersCount(myProfile?.followers_count || 298400);
+      setFollowersCount(myProfile?.followers_count ?? 0);
       setLoadingProfile(false);
       if (myProfile) {
         setEditData({
           display_name: myProfile.display_name || '',
           bio: myProfile.bio || '',
+          avatar: myProfile.avatar || '',
+          cover_image: myProfile.cover_image || '',
           skills: myProfile.skills || [],
           interests: myProfile.interests || [],
         });
@@ -230,7 +292,7 @@ export default function ProfilePage() {
         try {
           const savedRes = await api.get('/posts/?saved=true');
           setSavedPosts(savedRes.data);
-        } catch (e) {}
+        } catch (e) { }
       }
     };
     fetchPosts();
@@ -241,78 +303,166 @@ export default function ProfilePage() {
     setIsFollowing(nextState);
     setFollowersCount(prev => nextState ? prev + 1 : Math.max(0, prev - 1));
     try {
-      await api.post(`/profiles/${username}/follow/`);
+      const res = await api.post(`/profiles/${username}/follow/`);
+      if (typeof res.data?.followers_count === 'number') {
+        setFollowersCount(res.data.followers_count);
+      }
+      if (refreshUser) refreshUser();
     } catch (e) {
-      console.warn('Follow toggle error, kept optimistic state');
+      setIsFollowing(!nextState);
+      setFollowersCount(prev => nextState ? Math.max(0, prev - 1) : prev + 1);
+      console.warn('Follow toggle error', e);
     }
   };
 
-  const handleBannerUpload = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    if (!file.type.startsWith('image/')) {
-      alert('Please select an image file (JPG, PNG, WebP).');
-      return;
+  const openConnectionsModal = async (type) => {
+    const identifier = isOwnProfile ? 'me' : (displayProfile?.username || username);
+    if (!identifier) return;
+    setConnectionsModal(type);
+    setConnectionsLoading(true);
+    try {
+      const res = await api.get(`/profiles/${identifier}/${type}/`);
+      setConnectionsList(Array.isArray(res.data) ? res.data : []);
+    } catch {
+      setConnectionsList([]);
+    } finally {
+      setConnectionsLoading(false);
     }
-
-    if (file.size > 5 * 1024 * 1024) {
-      alert('Image file size must be under 5MB.');
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = async (event) => {
-      const dataUrl = event.target.result;
-      setBannerUploading(true);
-      try {
-        await updateProfile({ cover_image: dataUrl });
-      } catch (err) {
-        console.error('Failed to update banner:', err);
-      } finally {
-        setBannerUploading(false);
-      }
-    };
-    reader.readAsDataURL(file);
   };
 
-  const handleAvatarUpload = (e) => {
+  const handleConnectionFollowToggle = async (targetUsername) => {
+    try {
+      const res = await api.post(`/profiles/${targetUsername}/follow/`);
+      setConnectionsList(prev =>
+        prev.map(person =>
+          person.username === targetUsername
+            ? { ...person, is_following: Boolean(res.data?.following) }
+            : person
+        )
+      );
+      if (refreshUser) refreshUser();
+    } catch (e) {
+      console.warn('Could not toggle follow from connections modal', e);
+    }
+  };
+
+  useEffect(() => {
+    const tabParam = searchParams.get('tab');
+    if (tabParam === 'followers' || tabParam === 'following') {
+      openConnectionsModal(tabParam);
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, username, isOwnProfile]);
+
+  const handleBannerUpload = async (e) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
 
     if (!file.type.startsWith('image/')) {
-      alert('Please select an image file (JPG, PNG, WebP).');
+      setEditError('Please select an image file (JPG, PNG, WebP).');
       return;
     }
 
-    if (file.size > 5 * 1024 * 1024) {
-      alert('Image file size must be under 5MB.');
+    if (file.size > 10 * 1024 * 1024) {
+      setEditError('Banner image file size must be under 10MB.');
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = async (event) => {
-      const dataUrl = event.target.result;
-      setAvatarUploading(true);
-      try {
-        await updateProfile({ avatar: dataUrl });
-      } catch (err) {
-        console.error('Failed to update avatar:', err);
-      } finally {
-        setAvatarUploading(false);
-      }
-    };
-    reader.readAsDataURL(file);
+    setEditError('');
+    setBannerUploading(true);
+    try {
+      const dataUrl = await prepareImageDataUrl(file, 1600, 700);
+      setEditData((prev) => ({ ...prev, cover_image: dataUrl }));
+    } catch (err) {
+      setEditError(err?.message || 'Could not process banner image.');
+    } finally {
+      setBannerUploading(false);
+    }
+  };
+
+  const handleAvatarUpload = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      setEditError('Please select an image file (JPG, PNG, WebP).');
+      return;
+    }
+
+    if (file.size > 10 * 1024 * 1024) {
+      setEditError('Profile photo file size must be under 10MB.');
+      return;
+    }
+
+    setEditError('');
+    setAvatarUploading(true);
+    try {
+      const dataUrl = await prepareImageDataUrl(file, 640, 640);
+      setEditData((prev) => ({ ...prev, avatar: dataUrl }));
+    } catch (err) {
+      setEditError(err?.message || 'Could not process profile photo.');
+    } finally {
+      setAvatarUploading(false);
+    }
+  };
+
+  const openEditModal = () => {
+    setEditError('');
+    setEditData({
+      display_name: displayProfile?.display_name || '',
+      bio: displayProfile?.bio || '',
+      avatar: displayProfile?.avatar || '',
+      cover_image: displayProfile?.cover_image || '',
+      skills: displayProfile?.skills || [],
+      interests: displayProfile?.interests || [],
+    });
+    setEditModalOpen(true);
   };
 
   const handleEditSave = async (e) => {
     e.preventDefault();
-    await updateProfile(editData);
-    setEditModalOpen(false);
+    setEditError('');
+    setSavingProfile(true);
+    try {
+      const payload = {
+        display_name: editData.display_name,
+        bio: editData.bio,
+        avatar: editData.avatar,
+        cover_image: editData.cover_image,
+        skills: editData.skills,
+        interests: editData.interests,
+      };
+      const res = await updateProfile(payload);
+      if (res?.success) {
+        setTargetProfile((prev) => (prev ? { ...prev, ...(res.data || payload) } : res.data || prev));
+        if (refreshUser) refreshUser();
+        setEditModalOpen(false);
+      } else {
+        setEditError(res?.error || 'Could not save profile changes.');
+      }
+    } catch {
+      setEditError('Could not save profile changes.');
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const handleDeletePost = async (postId) => {
+    try {
+      await api.delete(`/posts/${postId}/`);
+      setUserPosts((prev) => prev.filter((item) => item.id !== postId));
+      setSavedPosts((prev) => prev.filter((item) => item.id !== postId));
+      setSelectedPostModal((prev) => (prev?.id === postId ? null : prev));
+      if (refreshUser) refreshUser();
+    } catch (err) {
+      console.error('Failed to delete post', err);
+    }
   };
 
   // Profile data derivations
-  const displayProfile = targetProfile || (isOwnProfile ? myProfile : null);
+  const displayProfile = isOwnProfile ? (myProfile || targetProfile) : targetProfile;
 
   const schoolName = displayProfile?.school || 'School of ICT';
   const degreeName = displayProfile?.course || 'B.Tech';
@@ -320,8 +470,8 @@ export default function ProfilePage() {
   const rawSpec = displayProfile?.specialization || '';
   const specName = rawSpec && rawSpec !== 'Core / None'
     ? (rawSpec.includes('(DS)') || rawSpec.toLowerCase().includes('data science') ? 'DS' :
-       rawSpec.includes('(AI)') || rawSpec.toLowerCase().includes('artificial intelligence') ? 'AI' :
-       rawSpec)
+      rawSpec.includes('(AI)') || rawSpec.toLowerCase().includes('artificial intelligence') ? 'AI' :
+        rawSpec)
     : '';
   const batchName = displayProfile?.batch || '2023–2027';
 
@@ -331,89 +481,43 @@ export default function ProfilePage() {
 
       <main className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-5">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
-          
+
           <div className="hidden md:block md:col-span-4 lg:col-span-3 sticky top-20">
             <LeftSidebar />
           </div>
 
-          <div className="col-span-1 md:col-span-8 lg:col-span-9 space-y-5">
-            
+          <PageReveal className="col-span-1 md:col-span-8 lg:col-span-9 space-y-5">
+
             {/* Profile Hero Card */}
             <div className="bg-white rounded-3xl overflow-hidden border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.02)]">
               {/* Cover Banner */}
-              <div className="h-44 sm:h-56 w-full relative bg-slate-900 group">
+              <div className="h-44 sm:h-56 w-full relative bg-slate-900">
                 <img
-                  src={displayProfile?.cover_image || 'https://images.unsplash.com/photo-1541339907198-e08756dedf3f?w=1200&auto=format&fit=crop&q=80'}
+                  src={displayProfile?.cover_image || DEFAULT_BANNER}
                   alt="Profile Banner"
                   className="w-full h-full object-cover opacity-85 transition-opacity duration-200"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/20" />
-
-                {/* Change Banner Button (Only for own profile) */}
-                {isOwnProfile && (
-                  <>
-                    <input
-                      ref={bannerInputRef}
-                      type="file"
-                      accept="image/*"
-                      onChange={handleBannerUpload}
-                      className="hidden"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => bannerInputRef.current?.click()}
-                      disabled={bannerUploading}
-                      className="absolute right-4 bottom-4 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900/80 hover:bg-slate-900 text-white text-xs font-semibold backdrop-blur-md border border-white/20 transition-all shadow-md cursor-pointer disabled:opacity-50 group/btn"
-                      title="Upload New Banner Photo"
-                    >
-                      {bannerUploading ? (
-                        <>
-                          <Sparkles className="w-3.5 h-3.5 animate-spin text-indigo-400" />
-                          <span>Updating...</span>
-                        </>
-                      ) : (
-                        <>
-                          <Camera className="w-3.5 h-3.5 text-slate-300 group-hover/btn:text-white transition-colors" />
-                          <span>Change Banner</span>
-                        </>
-                      )}
-                    </button>
-                  </>
-                )}
               </div>
 
               {/* Profile Details Container */}
               <div className="px-6 pb-6 pt-0 relative">
-                
+
                 {/* Avatar & Action Button Row */}
                 <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 -mt-16 sm:-mt-20 mb-4">
-                  <div className="relative inline-block group">
-                    <img
-                      src={displayProfile?.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300&auto=format&fit=crop&q=80'}
-                      alt=""
-                      className="w-28 h-28 sm:w-36 sm:h-36 rounded-full object-cover ring-4 ring-white shadow-xl bg-white"
-                    />
-                    {isOwnProfile && (
-                      <>
-                        <input
-                          ref={avatarInputRef}
-                          type="file"
-                          accept="image/*"
-                          onChange={handleAvatarUpload}
-                          className="hidden"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => avatarInputRef.current?.click()}
-                          disabled={avatarUploading}
-                          className="absolute inset-0 rounded-full bg-black/45 opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center text-white transition-opacity cursor-pointer shadow-inner"
-                          title="Change Profile Photo"
-                        >
-                          <Camera className="w-5 h-5 mb-0.5 text-white" />
-                          <span className="text-[10px] font-bold tracking-tight">{avatarUploading ? 'Saving...' : 'Change'}</span>
-                        </button>
-                      </>
-                    )}
+                  <div className="relative inline-block">
+                    <button
+                      type="button"
+                      onClick={() => setPfpModalOpen(true)}
+                      className="block rounded-full focus:outline-none cursor-pointer group"
+                      title="View profile photo"
+                    >
+                      <img
+                        src={displayProfile?.avatar || DEFAULT_AVATAR}
+                        alt={displayProfile?.display_name || 'Profile photo'}
+                        className="w-28 h-28 sm:w-36 sm:h-36 rounded-full object-cover ring-4 ring-white shadow-xl bg-white group-hover:brightness-95 transition-all"
+                      />
+                    </button>
                     {displayProfile?.is_verified && (
                       <div className="absolute bottom-2 right-2 w-7 h-7 bg-blue-500 rounded-full flex items-center justify-center text-white ring-4 ring-white shadow-md pointer-events-none">
                         <CheckCircle2 className="w-5 h-5 fill-blue-500 text-white" />
@@ -424,7 +528,7 @@ export default function ProfilePage() {
                   {/* Actions: Edit Profile (Own) OR Follow & Message (Other Person) */}
                   {isOwnProfile ? (
                     <button
-                      onClick={() => setEditModalOpen(true)}
+                      onClick={openEditModal}
                       className="px-4 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 flex items-center gap-1.5 transition-colors self-start sm:self-auto shadow-sm cursor-pointer"
                     >
                       <Edit3 className="w-3.5 h-3.5" /> Edit Profile
@@ -433,11 +537,10 @@ export default function ProfilePage() {
                     <div className="flex items-center gap-2 self-start sm:self-auto">
                       <button
                         onClick={handleToggleFollow}
-                        className={`px-5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all shadow-xs cursor-pointer ${
-                          isFollowing
+                        className={`px-5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all shadow-xs cursor-pointer ${isFollowing
                             ? 'bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200'
                             : 'bg-[#ee6963] hover:bg-[#db4d46] text-white'
-                        }`}
+                          }`}
                       >
                         {isFollowing ? (
                           <>
@@ -445,17 +548,19 @@ export default function ProfilePage() {
                           </>
                         ) : (
                           <>
-                            <UserPlus className="w-3.5 h-3.5" /> Follow
+                            <UserPlus className="w-3.5 h-3.5" /> {displayProfile?.follows_me ? 'Follow Back' : 'Follow'}
                           </>
                         )}
                       </button>
 
-                      <Link
-                        to={`/messages?user=${displayProfile?.username || ''}`}
-                        className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
-                      >
-                        <MessageSquare className="w-3.5 h-3.5" /> Message
-                      </Link>
+                      {isFollowing && displayProfile?.follows_me && (
+                        <Link
+                          to={`/messages?user=${displayProfile?.username || ''}`}
+                          className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                        >
+                          <MessageSquare className="w-3.5 h-3.5" /> Message
+                        </Link>
+                      )}
                     </div>
                   )}
                 </div>
@@ -518,9 +623,29 @@ export default function ProfilePage() {
 
                   {/* Stats Row */}
                   <div className="flex items-center gap-6 pt-3 text-xs text-slate-600">
-                    <span><strong className="text-slate-900 font-bold text-sm">{displayProfile?.posts_count ?? userPosts.length}</strong> Posts</span>
-                    <span><strong className="text-slate-900 font-bold text-sm">{followersCount > 1000 ? `${(followersCount / 1000).toFixed(1)}K` : followersCount}</strong> Followers</span>
-                    <span><strong className="text-slate-900 font-bold text-sm">{displayProfile?.following_count || '120'}</strong> Following</span>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('posts')}
+                      className="hover:text-slate-900 transition-colors cursor-pointer"
+                    >
+                      <strong className="text-slate-900 font-bold text-sm">{formatStatCount(displayProfile?.posts_count ?? userPosts.length)}</strong> Posts
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openConnectionsModal('followers')}
+                      className="hover:text-slate-900 transition-colors cursor-pointer"
+                    >
+                      <strong className="text-slate-900 font-bold text-sm">
+                        <AnimatedCounter value={formatStatCount(followersCount ?? 0)} />
+                      </strong> Followers
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openConnectionsModal('following')}
+                      className="hover:text-slate-900 transition-colors cursor-pointer"
+                    >
+                      <strong className="text-slate-900 font-bold text-sm">{formatStatCount(displayProfile?.following_count ?? 0)}</strong> Following
+                    </button>
                   </div>
                 </div>
 
@@ -531,22 +656,20 @@ export default function ProfilePage() {
                 <div className="flex">
                   <button
                     onClick={() => setActiveTab('posts')}
-                    className={`py-3.5 px-3 sm:px-4 text-xs font-bold transition-colors border-b-2 flex items-center gap-1.5 cursor-pointer ${
-                      activeTab === 'posts' 
-                        ? 'border-[#ee6963] text-[#ee6963]' 
+                    className={`py-3.5 px-3 sm:px-4 text-xs font-bold transition-colors border-b-2 flex items-center gap-1.5 cursor-pointer ${activeTab === 'posts'
+                        ? 'border-[#ee6963] text-[#ee6963]'
                         : 'border-transparent text-slate-500 hover:text-slate-800'
-                    }`}
+                      }`}
                   >
                     <Grid className="w-4 h-4" /> {isOwnProfile ? 'My Posts' : 'Posts'} ({userPosts.length})
                   </button>
                   {isOwnProfile && (
                     <button
                       onClick={() => setActiveTab('saved')}
-                      className={`py-3.5 px-3 sm:px-4 text-xs font-bold transition-colors border-b-2 flex items-center gap-1.5 cursor-pointer ${
-                        activeTab === 'saved' 
-                          ? 'border-[#ee6963] text-[#ee6963]' 
+                      className={`py-3.5 px-3 sm:px-4 text-xs font-bold transition-colors border-b-2 flex items-center gap-1.5 cursor-pointer ${activeTab === 'saved'
+                          ? 'border-[#ee6963] text-[#ee6963]'
                           : 'border-transparent text-slate-500 hover:text-slate-800'
-                      }`}
+                        }`}
                     >
                       <Bookmark className="w-4 h-4" /> Saved Items ({savedPosts.length})
                     </button>
@@ -559,11 +682,10 @@ export default function ProfilePage() {
                     type="button"
                     onClick={() => setPostViewMode('grid')}
                     title="Instagram 3x3 Grid View"
-                    className={`p-1.5 rounded-lg transition-all cursor-pointer ${
-                      postViewMode === 'grid' 
-                        ? 'bg-white text-slate-900 shadow-xs font-bold' 
+                    className={`p-1.5 rounded-lg transition-all cursor-pointer ${postViewMode === 'grid'
+                        ? 'bg-white text-slate-900 shadow-xs font-bold'
                         : 'text-slate-500 hover:text-slate-800'
-                    }`}
+                      }`}
                   >
                     <Grid className="w-3.5 h-3.5" />
                   </button>
@@ -571,11 +693,10 @@ export default function ProfilePage() {
                     type="button"
                     onClick={() => setPostViewMode('feed')}
                     title="Feed Stream View"
-                    className={`p-1.5 rounded-lg transition-all cursor-pointer ${
-                      postViewMode === 'feed' 
-                        ? 'bg-white text-slate-900 shadow-xs font-bold' 
+                    className={`p-1.5 rounded-lg transition-all cursor-pointer ${postViewMode === 'feed'
+                        ? 'bg-white text-slate-900 shadow-xs font-bold'
                         : 'text-slate-500 hover:text-slate-800'
-                    }`}
+                      }`}
                   >
                     <List className="w-3.5 h-3.5" />
                   </button>
@@ -623,6 +744,14 @@ export default function ProfilePage() {
                               </div>
                             )}
 
+                            {/* Top Left Badge: Reposted */}
+                            {p.reposted_by && (
+                              <div className="absolute top-2 left-2 px-2 py-0.5 rounded-lg bg-emerald-600/90 text-white text-[10px] font-bold flex items-center gap-1 backdrop-blur-xs shadow-sm z-10">
+                                <Repeat2 className="w-3 h-3" />
+                                <span>Reposted</span>
+                              </div>
+                            )}
+
                             {/* Top Right Badges: Multi-photo Carousel or Video */}
                             {isMulti && (
                               <div className="absolute top-2 right-2 p-1 sm:p-1.5 rounded-lg bg-black/60 text-white backdrop-blur-xs shadow-sm">
@@ -653,7 +782,25 @@ export default function ProfilePage() {
                   ) : (
                     /* Feed View */
                     <div className="space-y-4">
-                      {userPosts.map(p => <PostCard key={p.id} post={p} />)}
+                      {userPosts.map(p => (
+                        <PostCard
+                          key={p.id}
+                          post={p}
+                          onRepostChange={(postId, reposted, sharesCount) => {
+                            setUserPosts(prev =>
+                              prev
+                                .map(item =>
+                                  item.id === postId
+                                    ? { ...item, is_reposted: reposted, shares_count: sharesCount }
+                                    : item
+                                )
+                                .filter(item =>
+                                  !(isOwnProfile && item.id === postId && !reposted && item.author?.username !== user?.username)
+                                )
+                            );
+                          }}
+                        />
+                      ))}
                     </div>
                   )
                 ) : (
@@ -720,7 +867,9 @@ export default function ProfilePage() {
                     </div>
                   ) : (
                     <div className="space-y-4">
-                      {savedPosts.map(p => <PostCard key={p.id} post={p} />)}
+                      {savedPosts.map(p => (
+                        <PostCard key={p.id} post={p} onDeletePost={handleDeletePost} />
+                      ))}
                     </div>
                   )
                 ) : (
@@ -731,25 +880,112 @@ export default function ProfilePage() {
               )}
             </div>
 
-          </div>
+          </PageReveal>
 
         </div>
       </main>
 
-      <MobileNav />
 
       {/* Edit Profile Modal (Only for own profile) */}
       {isOwnProfile && editModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
-          <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-100 p-6 space-y-4">
+        <div
+          onClick={() => !savingProfile && setEditModalOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-100 p-5 sm:p-6 space-y-4 max-h-[92vh] overflow-y-auto"
+          >
             <div className="flex justify-between items-center">
               <h3 className="text-base font-bold text-slate-900">Edit Student Profile</h3>
-              <button onClick={() => setEditModalOpen(false)} className="text-slate-400 hover:text-slate-600">
+              <button
+                type="button"
+                onClick={() => !savingProfile && setEditModalOpen(false)}
+                className="text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleEditSave} className="space-y-3.5">
+            <form onSubmit={handleEditSave} className="space-y-4">
+              {/* Banner & PFP Visual Editor */}
+              <div>
+                <div className="relative h-28 w-full rounded-2xl overflow-hidden bg-slate-900 border border-slate-200">
+                  <img
+                    src={editData.cover_image || DEFAULT_BANNER}
+                    alt="Banner Preview"
+                    className="w-full h-full object-cover opacity-90"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-black/15 pointer-events-none" />
+                  <input
+                    ref={bannerInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleBannerUpload}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => bannerInputRef.current?.click()}
+                    disabled={bannerUploading || savingProfile}
+                    className="absolute right-3 bottom-3 z-20 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900/80 hover:bg-slate-900 text-white text-xs font-semibold backdrop-blur-md border border-white/20 transition-all shadow-md cursor-pointer disabled:opacity-50"
+                  >
+                    {bannerUploading ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        <span>Loading...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Camera className="w-3.5 h-3.5" />
+                        <span>Change Banner</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                <div className="flex items-end justify-between gap-3 px-2 -mt-9 relative z-10 pointer-events-none">
+                  <div className="flex items-end gap-3">
+                    <img
+                      src={editData.avatar || DEFAULT_AVATAR}
+                      alt="Profile Photo Preview"
+                      className="w-20 h-20 rounded-full object-cover ring-4 ring-white shadow-lg bg-white shrink-0"
+                    />
+                    <input
+                      ref={avatarInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={handleAvatarUpload}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => avatarInputRef.current?.click()}
+                      disabled={avatarUploading || savingProfile}
+                      className="pointer-events-auto mb-1 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      {avatarUploading ? (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          <span>Loading...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Camera className="w-3.5 h-3.5" />
+                          <span>Change PFP</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {editError && (
+                <div className="px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium">
+                  {editError}
+                </div>
+              )}
+
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Display Name</label>
                 <input
@@ -773,16 +1009,19 @@ export default function ProfilePage() {
               <div className="pt-2 flex justify-end gap-2">
                 <button
                   type="button"
+                  disabled={savingProfile}
                   onClick={() => setEditModalOpen(false)}
-                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 rounded-xl"
+                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 rounded-xl cursor-pointer disabled:opacity-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 text-xs font-bold text-white bg-[#ee6963] hover:bg-[#db4d46] rounded-xl shadow-xs"
+                  disabled={savingProfile || bannerUploading || avatarUploading}
+                  className="px-5 py-2 text-xs font-bold text-white bg-[#ee6963] hover:bg-[#db4d46] rounded-xl shadow-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
-                  Save Changes
+                  {savingProfile && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  {savingProfile ? 'Saving...' : 'Save Changes'}
                 </button>
               </div>
             </form>
@@ -790,23 +1029,144 @@ export default function ProfilePage() {
         </div>
       )}
 
+      {/* Followers / Following Connections Modal */}
+      {connectionsModal && (
+        <div
+          onClick={() => setConnectionsModal(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden"
+          >
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+              <h3 className="text-base font-bold text-slate-900 capitalize">
+                {connectionsModal}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setConnectionsModal(null)}
+                className="text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="max-h-96 overflow-y-auto divide-y divide-slate-100">
+              {connectionsLoading ? (
+                <div className="p-8 text-center text-xs text-slate-500">Loading {connectionsModal}...</div>
+              ) : connectionsList.length === 0 ? (
+                <div className="p-8 text-center text-xs text-slate-500">
+                  {connectionsModal === 'followers' ? 'No followers yet.' : 'Not following anyone yet.'}
+                </div>
+              ) : (
+                connectionsList.map((person) => (
+                  <div key={person.username} className="flex items-center justify-between gap-3 px-5 py-3 hover:bg-slate-50/70">
+                    <Link
+                      to={`/profile/${person.username}`}
+                      onClick={() => setConnectionsModal(null)}
+                      className="flex items-center gap-3 min-w-0"
+                    >
+                      <img
+                        src={person.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${person.username}`}
+                        alt={person.display_name || person.username}
+                        className="w-10 h-10 rounded-full object-cover bg-slate-100 shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-slate-900 truncate flex items-center gap-1">
+                          <span>{person.display_name || person.username}</span>
+                          {person.is_verified && <CheckCircle2 className="w-3.5 h-3.5 text-blue-500 shrink-0" />}
+                        </div>
+                        <div className="text-[11px] text-slate-500 truncate">
+                          @{person.username}{person.department ? ` • ${person.department}` : ''}
+                        </div>
+                      </div>
+                    </Link>
+
+                    {user?.username !== person.username && (
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {person.is_following && person.follows_me && (
+                          <Link
+                            to={`/messages?user=${encodeURIComponent(person.username)}`}
+                            onClick={() => setConnectionsModal(null)}
+                            className="p-1.5 rounded-xl bg-rose-50 text-[#ee6963] hover:bg-rose-100 transition-colors"
+                            title={`Message ${person.display_name || person.username}`}
+                          >
+                            <MessageSquare className="w-3.5 h-3.5" />
+                          </Link>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleConnectionFollowToggle(person.username)}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 cursor-pointer transition-colors ${person.is_following
+                              ? 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                              : 'bg-[#ee6963] text-white hover:bg-[#db4d46]'
+                            }`}
+                        >
+                          {person.is_following ? 'Following' : person.follows_me ? 'Follow Back' : 'Follow'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Instagram Post Detail Modal */}
       {selectedPostModal && (
-        <div 
+        <div
           onClick={() => setSelectedPostModal(null)}
           className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-950/75 backdrop-blur-sm animate-fade-in"
         >
-          <div 
+          <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-3xl shadow-2xl relative bg-white"
+            className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-3xl shadow-2xl relative bg-white border border-slate-100"
+          >
+            <div className="sticky top-0 z-20 px-4 py-2.5 bg-white/95 backdrop-blur-md border-b border-slate-100 flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-700">Post</span>
+              <button
+                type="button"
+                onClick={() => setSelectedPostModal(null)}
+                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition-colors cursor-pointer"
+                title="Close post"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <PostCard post={selectedPostModal} onDeletePost={handleDeletePost} />
+          </div>
+        </div>
+      )}
+
+      {/* Profile Photo Lightbox */}
+      {pfpModalOpen && (
+        <div
+          onClick={() => setPfpModalOpen(false)}
+          className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/88 backdrop-blur-sm animate-fade-in"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative flex flex-col items-center gap-3 max-w-sm w-full"
           >
             <button
-              onClick={() => setSelectedPostModal(null)}
-              className="absolute top-4 right-4 z-30 w-8 h-8 rounded-full bg-slate-900/60 hover:bg-slate-900 text-white flex items-center justify-center transition-all cursor-pointer shadow-md"
+              type="button"
+              onClick={() => setPfpModalOpen(false)}
+              className="self-end w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition-colors cursor-pointer"
+              title="Close photo"
             >
-              <X className="w-4 h-4" />
+              <X className="w-5 h-5" />
             </button>
-            <PostCard post={selectedPostModal} />
+            <img
+              src={displayProfile?.avatar || DEFAULT_AVATAR}
+              alt={displayProfile?.display_name || 'Profile photo'}
+              className="w-72 h-72 sm:w-80 sm:h-80 rounded-3xl object-cover shadow-2xl ring-2 ring-white/15 bg-slate-900"
+            />
+            {displayProfile?.display_name && (
+              <p className="text-sm font-bold text-white/90">{displayProfile.display_name}</p>
+            )}
           </div>
         </div>
       )}

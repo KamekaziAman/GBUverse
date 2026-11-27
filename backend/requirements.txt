@@ -1,0 +1,15 @@
+# Core Framework & API
+Django==5.2.17
+djangorestframework==3.17.1
+django-cors-headers==4.9.0
+
+# Real-Time WebSockets (ASGI)
+channels>=4.3.0
+daphne>=4.2.0
+
+# Authentication
+PyJWT==2.13.0
+
+# Database Configuration (SQLite is default; PostgreSQL supported via DATABASE_URL)
+dj-database-url==3.1.2
+psycopg2-binary==2.9.11

@@ -11,6 +11,7 @@ class Notification(models.Model):
         ('club', 'Club Announcement'),
         ('community', 'Community Activity'),
         ('library', 'Library Resource'),
+        ('message', 'Direct / Group Message'),
     ]
 
     recipient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='notifications')

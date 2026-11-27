@@ -12,7 +12,6 @@ urlpatterns = [
     path('api/profiles/', include('profiles.urls')),
     path('api/posts/', include('posts.urls')),
     path('api/communities/', include('communities.urls')),
-    path('api/clubs/', include('clubs.urls')),
     path('api/events/', include('events.urls')),
     path('api/notices/', include('notices.urls')),
     path('api/library/', include('library.urls')),
@@ -20,6 +19,8 @@ urlpatterns = [
     path('api/campus/', include('campus.urls')),
     path('api/notifications/', include('notifications.urls')),
     path('api/moderation/', include('moderation.urls')),
+    path('api/messaging/', include('messaging.urls')),
+    path('api/timetable/', include('timetable.urls')),
     
     # Global Search & AI Recommendations
     path('api/search/', GlobalSearchView.as_view(), name='global-search'),

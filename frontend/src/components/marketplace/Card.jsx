@@ -71,6 +71,16 @@ const StyledWrapper = styled.div`
    flex-direction: column;
    justify-content: space-between;
    cursor: pointer;
+   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, border-color 0.2s ease;
+  }
+
+  .card:hover {
+   transform: translateY(-3px);
+   box-shadow: 0 12px 24px rgba(0, 0, 0, 0.08);
+  }
+
+  .card:active {
+   transform: translateY(-1px) scale(0.99);
   }
 
   .card-img {
@@ -181,6 +191,40 @@ const StyledWrapper = styled.div`
    border: 1px solid #ee6963;
    background-color: #ee6963;
    color: #ffffff;
+  }
+
+  html.dark & .card {
+   background: #0a0a0c;
+   border-color: #1f1f24;
+  }
+
+  html.dark & .card-img {
+   background-color: #18181b;
+  }
+
+  html.dark & .badge {
+   background: rgba(10, 10, 12, 0.92);
+  }
+
+  html.dark & .card-footer {
+   border-top-color: #1f1f24;
+  }
+
+  html.dark & .text-title {
+   color: #f4f4f5;
+  }
+
+  html.dark & .card-footer .text-title {
+   color: #ee6963;
+  }
+
+  html.dark & .text-body {
+   color: #a1a1aa;
+  }
+
+  html.dark & .card-button {
+   border-color: #d4d4d8;
+   color: #f4f4f5;
   }
 `;
 

@@ -6,7 +6,7 @@ const AuthContext = createContext();
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
-  const [demoUsers, setDemoUsers] = useState([]);
+  const [demoUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authMode, setAuthMode] = useState('login'); // 'login' | 'register'
@@ -26,7 +26,7 @@ export const AuthProvider = ({ children }) => {
       if (res.data.profile) {
         setProfile(res.data.profile);
       }
-    } catch (err) {
+    } catch {
       console.warn('Session expired or token invalid');
       localStorage.removeItem('gbu_token');
       localStorage.removeItem('gbu_social_token');
@@ -37,20 +37,8 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  const fetchDemoUsers = async () => {
-    try {
-      const res = await api.get('/auth/demo-users/');
-      if (res.data && res.data.length > 0) {
-        setDemoUsers(res.data);
-      }
-    } catch (e) {
-      console.warn('Demo users list fetch fallback', e);
-    }
-  };
-
   useEffect(() => {
     fetchCurrentUser();
-    fetchDemoUsers();
   }, []);
 
   const switchPersona = async (userId) => {
@@ -84,31 +72,18 @@ export const AuthProvider = ({ children }) => {
       setAuthModalOpen(false);
       return { success: true };
     } catch (err) {
-      return { 
-        success: false, 
-        error: err.response?.data?.error || 'Invalid credentials. Please verify your university email.' 
+      return {
+        success: false,
+        error: err.response?.data?.error || err.response?.data?.detail || 'Invalid credentials. Please verify your university email.'
       };
     }
   };
 
-  const register = async (userData) => {
-    try {
-      const res = await api.post('/auth/register/', userData);
-      if (res.data.token) {
-        localStorage.setItem('gbu_token', res.data.token);
-      }
-      setUser(res.data.user);
-      if (res.data.user.profile) {
-        setProfile(res.data.user.profile);
-      }
-      setAuthModalOpen(false);
-      return { success: true };
-    } catch (err) {
-      return {
-        success: false,
-        error: Object.values(err.response?.data || {})[0] || 'Registration failed'
-      };
-    }
+  const register = async () => {
+    return {
+      success: false,
+      error: 'Please complete the verified university email onboarding flow at /register.',
+    };
   };
 
   const logout = () => {
@@ -123,9 +98,14 @@ export const AuthProvider = ({ children }) => {
     try {
       const res = await api.patch('/profiles/me/', updatedData);
       setProfile(res.data);
-      return { success: true };
+      return { success: true, data: res.data };
     } catch (err) {
-      return { success: false, error: 'Could not update profile' };
+      const msg =
+        err?.response?.data?.cover_image?.[0] ||
+        err?.response?.data?.avatar?.[0] ||
+        err?.response?.data?.error ||
+        'Could not update profile';
+      return { success: false, error: msg };
     }
   };
 

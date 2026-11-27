@@ -1,13 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import Header from '../components/layout/Header';
 import LeftSidebar from '../components/layout/LeftSidebar';
-import MobileNav from '../components/layout/MobileNav';
 import { 
   BookOpen, Download, Bookmark, Search, Upload, Filter, 
   FileText, Check, Star, ExternalLink, X, Eye, ShieldCheck 
 } from 'lucide-react';
 import api from '../services/api';
 import ModernBookCoverPreview from '../components/library/ModernBookCoverPreview';
+import { PageReveal } from '../components/common/MotionPrimitives';
 
 export default function LibraryPage() {
   const [resources, setResources] = useState([]);
@@ -163,7 +163,7 @@ export default function LibraryPage() {
             <LeftSidebar />
           </div>
 
-          <div className="col-span-1 md:col-span-8 lg:col-span-9 space-y-5">
+          <PageReveal className="col-span-1 md:col-span-8 lg:col-span-9 space-y-5">
             
             {/* Page Header */}
             <div className="bg-white rounded-2xl p-6 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.02)] flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
@@ -269,12 +269,11 @@ export default function LibraryPage() {
               onDownload={handleDownload}
             />
 
-          </div>
+          </PageReveal>
 
         </div>
       </main>
 
-      <MobileNav />
 
       {/* PDF / Document Preview Modal */}
       {previewResource && (

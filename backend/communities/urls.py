@@ -1,8 +1,36 @@
 from django.urls import path
-from .views import CommunityListCreateView, SuggestedCommunitiesView, ToggleJoinCommunityView
+from .views import (
+    CommunityDetailView,
+    CommunityInviteRespondView,
+    CommunityInviteView,
+    CommunityListCreateView,
+    CommunityMemberActionView,
+    CommunityMembersView,
+    CommunityModerationReportActionView,
+    CommunityModerationView,
+    CommunityPostsView,
+    CommunityReportView,
+    CommunityUploadView,
+    SuggestedCommunitiesView,
+    ToggleJoinCommunityView,
+    ToggleMuteCommunityView,
+    TransferOwnershipView,
+)
 
 urlpatterns = [
     path('', CommunityListCreateView.as_view(), name='community-list-create'),
     path('suggested/', SuggestedCommunitiesView.as_view(), name='community-suggested'),
-    path('<int:pk>/join/', ToggleJoinCommunityView.as_view(), name='community-toggle-join'),
+    path('upload/', CommunityUploadView.as_view(), name='community-upload'),
+    path('<str:identifier>/', CommunityDetailView.as_view(), name='community-detail'),
+    path('<str:identifier>/join/', ToggleJoinCommunityView.as_view(), name='community-toggle-join'),
+    path('<str:identifier>/mute/', ToggleMuteCommunityView.as_view(), name='community-toggle-mute'),
+    path('<str:identifier>/members/', CommunityMembersView.as_view(), name='community-members'),
+    path('<str:identifier>/members/<int:user_id>/action/', CommunityMemberActionView.as_view(), name='community-member-action'),
+    path('<str:identifier>/transfer-ownership/', TransferOwnershipView.as_view(), name='community-transfer-ownership'),
+    path('<str:identifier>/invite/', CommunityInviteView.as_view(), name='community-invite'),
+    path('<str:identifier>/invite/respond/', CommunityInviteRespondView.as_view(), name='community-invite-respond'),
+    path('<str:identifier>/posts/', CommunityPostsView.as_view(), name='community-posts'),
+    path('<str:identifier>/report/', CommunityReportView.as_view(), name='community-report'),
+    path('<str:identifier>/moderation/', CommunityModerationView.as_view(), name='community-moderation'),
+    path('<str:identifier>/moderation/reports/<int:report_id>/', CommunityModerationReportActionView.as_view(), name='community-moderation-report-action'),
 ]

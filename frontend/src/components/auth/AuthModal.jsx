@@ -1,67 +1,57 @@
 import React, { useState } from 'react';
-import { X, GraduationCap, Mail, Lock, User, ShieldCheck, ArrowRight, CheckCircle2 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { AnimatePresence, motion } from 'motion/react';
+import { X, GraduationCap, Mail, Lock, ShieldCheck, ArrowRight, CheckCircle2 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { modalContentVariants, modalOverlayVariants } from '../../utils/motionPresets';
 
 export default function AuthModal() {
-  const { authModalOpen, setAuthModalOpen, authMode, setAuthMode, login, register } = useAuth();
+  const navigate = useNavigate();
+  const { authModalOpen, setAuthModalOpen, authMode, setAuthMode, login } = useAuth();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [username, setUsername] = useState('');
-  const [displayName, setDisplayName] = useState('');
-  const [rollNumber, setRollNumber] = useState('');
-  const [department, setDepartment] = useState('Computer Science & Engineering');
-  const [academicYear, setAcademicYear] = useState('3rd Year');
-  const [role, setRole] = useState('student');
 
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [verificationSuccess, setVerificationSuccess] = useState(false);
-
-  if (!authModalOpen) return null;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+
+    if (authMode === 'register') {
+      setAuthModalOpen(false);
+      navigate('/register');
+      return;
+    }
+
     setLoading(true);
-
-    if (authMode === 'login') {
-      const res = await login(email, password);
-      if (!res.success) {
-        setError(res.error);
-      }
-    } else {
-      // Validate university domain hint
-      if (!email.includes('@')) {
-        setError('Please enter a valid email address.');
-        setLoading(false);
-        return;
-      }
-
-      const res = await register({
-        username: username.toLowerCase().replace(/\s+/g, '.'),
-        email,
-        password,
-        role,
-        roll_number: rollNumber || `23/B${department.slice(0, 3).toUpperCase()}/088`,
-        department,
-        academic_year: academicYear,
-        display_name: displayName || username,
-      });
-
-      if (!res.success) {
-        setError(res.error);
-      } else {
-        setVerificationSuccess(true);
-        setTimeout(() => setAuthModalOpen(false), 1500);
-      }
+    const res = await login(email, password);
+    if (!res.success) {
+      setError(res.error);
     }
     setLoading(false);
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
-      <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden">
+    <AnimatePresence>
+      {authModalOpen && (
+        <motion.div
+          variants={modalOverlayVariants}
+          initial="initial"
+          animate="animate"
+          exit="exit"
+          onClick={() => setAuthModalOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm"
+        >
+          <motion.div
+            variants={modalContentVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden"
+          >
         
         {/* Header */}
         <div className="p-6 bg-gradient-to-br from-slate-900 to-indigo-950 text-white relative">
@@ -111,120 +101,73 @@ export default function AuthModal() {
             </div>
           )}
 
-          {verificationSuccess && (
-            <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-100 text-xs text-emerald-700 flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-              <span>University email verified! Redirecting to your campus feed...</span>
+          {authMode === 'register' ? (
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 text-xs text-slate-600 space-y-2">
+              <div className="font-bold text-slate-900 flex items-center gap-1.5">
+                <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                Verified University Email Required
+              </div>
+              <p>
+                New student & faculty accounts require OTP verification with an official <span className="font-mono font-semibold">@gbu.ac.in</span> address.
+              </p>
             </div>
-          )}
-
-          {authMode === 'register' && (
+          ) : (
             <>
               <div>
-                <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">Full Name</label>
+                <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+                  University Email or Roll Number
+                </label>
                 <div className="relative">
-                  <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     required
-                    value={displayName}
-                    onChange={(e) => setDisplayName(e.target.value)}
-                    placeholder="e.g. Jane Cooper"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="your.name@student.gbu.ac.in or 235UCD010"
                     className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-indigo-500"
                   />
                 </div>
+                <p className="text-[10px] text-slate-400 mt-1">
+                  Test accounts work with demo credentials, e.g. <span className="font-mono text-indigo-600">jane.cooper@student.gbu.ac.in</span>
+                </p>
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">Username</label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider">Password</label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthModalOpen(false);
+                      navigate('/login?forgot=1');
+                    }}
+                    className="text-[11px] font-semibold text-[#ee6963] hover:underline cursor-pointer"
+                  >
+                    Forgot password?
+                  </button>
+                </div>
                 <div className="relative">
-                  <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
-                    type="text"
+                    type="password"
                     required
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    placeholder="e.g. jane.cooper"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••"
                     className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-indigo-500"
                   />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">Department</label>
-                  <select
-                    value={department}
-                    onChange={(e) => setDepartment(e.target.value)}
-                    className="w-full px-2.5 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-indigo-500 bg-white"
-                  >
-                    <option value="Computer Science & Engineering">CSE (SOICT)</option>
-                    <option value="Electronics & Communication">ECE (SOICT)</option>
-                    <option value="Mechanical Engineering">Mechanical</option>
-                    <option value="Civil Engineering">Civil</option>
-                    <option value="Biotechnology">Biotechnology</option>
-                    <option value="Management Studies">School of Management</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">Academic Year</label>
-                  <select
-                    value={academicYear}
-                    onChange={(e) => setAcademicYear(e.target.value)}
-                    className="w-full px-2.5 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-indigo-500 bg-white"
-                  >
-                    <option value="1st Year">1st Year</option>
-                    <option value="2nd Year">2nd Year</option>
-                    <option value="3rd Year">3rd Year</option>
-                    <option value="4th Year">4th Year</option>
-                    <option value="Postgraduate / PhD">Postgraduate</option>
-                  </select>
                 </div>
               </div>
             </>
           )}
-
-          <div>
-            <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
-              University Email (@student.gbu.ac.in)
-            </label>
-            <div className="relative">
-              <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="your.name@student.gbu.ac.in"
-                className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-indigo-500"
-              />
-            </div>
-            <p className="text-[10px] text-slate-400 mt-1">
-              Test accounts work with demo credentials, e.g. <span className="font-mono text-indigo-600">jane.cooper@student.gbu.ac.in</span>
-            </p>
-          </div>
-
-          <div>
-            <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">Password</label>
-            <div className="relative">
-              <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-indigo-500"
-              />
-            </div>
-          </div>
 
           <button
             type="submit"
             disabled={loading}
             className="w-full py-2.5 rounded-xl bg-[#ee6963] hover:bg-[#db4d46] text-white text-xs font-bold shadow-md hover:shadow transition-all flex items-center justify-center gap-1.5 disabled:opacity-50 mt-2"
           >
-            <span>{loading ? 'Verifying...' : authMode === 'login' ? 'Sign In to Campus' : 'Create & Verify University Account'}</span>
+            <span>{loading ? 'Verifying...' : authMode === 'login' ? 'Sign In to Campus' : 'Continue to Verified Sign Up'}</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
 
@@ -243,7 +186,9 @@ export default function AuthModal() {
           </div>
 
         </form>
-      </div>
-    </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

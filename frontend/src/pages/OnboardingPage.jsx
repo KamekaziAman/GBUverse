@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, useLocation } from 'react-router-dom';
 import { 
   GraduationCap, Mail, ShieldCheck, KeyRound, Lock, 
   User, CheckCircle2, ArrowRight, ArrowLeft, RefreshCw, 
@@ -8,19 +8,38 @@ import {
 } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import OtpInput from '../components/auth/OtpInput';
+import { PageReveal } from '../components/common/MotionPrimitives';
 
 export default function OnboardingPage({ isLoginDefault = false }) {
   const navigate = useNavigate();
+  const location = useLocation();
   const { user, loading: authLoading, login, refreshUser } = useAuth();
   const fileInputRef = useRef(null);
 
-  // Mode: Sign Up (onboarding) vs Sign In
+  // Mode: Sign Up (onboarding) vs Sign In vs Forgot Password
   const [isLoginMode, setIsLoginMode] = useState(isLoginDefault);
+  const [isForgotMode, setIsForgotMode] = useState(
+    new URLSearchParams(location.search).get('forgot') === '1'
+  );
   const [loginIdentifier, setLoginIdentifier] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [showLoginPassword, setShowLoginPassword] = useState(false);
   const [loginLoading, setLoginLoading] = useState(false);
   const [loginError, setLoginError] = useState('');
+
+  // Forgot Password State (1 = Email, 2 = Verify OTP, 3 = New Password, 4 = Done)
+  const [forgotStep, setForgotStep] = useState(1);
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [forgotOtp, setForgotOtp] = useState(['', '', '', '', '', '']);
+  const [forgotResetToken, setForgotResetToken] = useState('');
+  const [forgotPassword, setForgotPassword] = useState('');
+  const [forgotPasswordConfirm, setForgotPasswordConfirm] = useState('');
+  const [showForgotPassword, setShowForgotPassword] = useState(false);
+  const [forgotCooldown, setForgotCooldown] = useState(0);
+  const [forgotLoading, setForgotLoading] = useState(false);
+  const [forgotError, setForgotError] = useState('');
+  const [forgotInfo, setForgotInfo] = useState('');
 
   // Automatically redirect if already logged in
   useEffect(() => {
@@ -41,11 +60,11 @@ export default function OnboardingPage({ isLoginDefault = false }) {
   const [email, setEmail] = useState('');
   const [extractedRollNo, setExtractedRollNo] = useState('');
   const [emailError, setEmailError] = useState('');
+  const [stepInfo, setStepInfo] = useState('');
   const [loading, setLoading] = useState(false);
 
   // Step 2 State
   const [otp, setOtp] = useState(['', '', '', '', '', '']);
-  const [demoOtpHint, setDemoOtpHint] = useState('');
   const [verificationToken, setVerificationToken] = useState('');
   const [resendCooldown, setResendCooldown] = useState(0);
 
@@ -235,13 +254,20 @@ export default function OnboardingPage({ isLoginDefault = false }) {
     }
   }, [email]);
 
-  // Resend cooldown timer
+  // Resend cooldown timers
   useEffect(() => {
     if (resendCooldown > 0) {
       const timer = setTimeout(() => setResendCooldown(resendCooldown - 1), 1000);
       return () => clearTimeout(timer);
     }
   }, [resendCooldown]);
+
+  useEffect(() => {
+    if (forgotCooldown > 0) {
+      const timer = setTimeout(() => setForgotCooldown(forgotCooldown - 1), 1000);
+      return () => clearTimeout(timer);
+    }
+  }, [forgotCooldown]);
 
   // Handle Photo Upload
   const handlePhotoUpload = (e) => {
@@ -273,15 +299,27 @@ export default function OnboardingPage({ isLoginDefault = false }) {
     }
   };
 
+  const isValidUniversityEmail = (val) => {
+    const clean = (val || '').trim().toLowerCase();
+    const domain = clean.includes('@') ? clean.split('@').pop() : '';
+    return (
+      domain === 'gbu.ac.in' ||
+      domain.endsWith('.gbu.ac.in') ||
+      domain === 'mygbu.in' ||
+      domain.endsWith('.mygbu.in')
+    );
+  };
+
   // ----------------------------------------------------
   // STEP 1: University Email Validation
   // ----------------------------------------------------
   const handleStep1EmailSubmit = async (e) => {
     e.preventDefault();
     setEmailError('');
+    setStepInfo('');
 
     const cleanEmail = email.trim().toLowerCase();
-    if (!cleanEmail.endsWith('@gbu.ac.in')) {
+    if (!isValidUniversityEmail(cleanEmail)) {
       setEmailError('Access is strictly restricted to official @gbu.ac.in university emails.');
       return;
     }
@@ -290,13 +328,20 @@ export default function OnboardingPage({ isLoginDefault = false }) {
     try {
       const res = await api.post('/auth/step1-email/', { email: cleanEmail });
       setExtractedRollNo(res.data.roll_number);
-      if (res.data.otp_code) {
-        setDemoOtpHint(res.data.otp_code);
-      }
-      setResendCooldown(45);
+      setOtp(['', '', '', '', '', '']);
+      setResendCooldown(res.data.cooldown_seconds || 60);
+      setStepInfo(res.data.message || `Verification code sent to ${cleanEmail}.`);
       setStep(2);
     } catch (err) {
-      setEmailError(err.response?.data?.email?.[0] || err.response?.data?.error || 'Unable to verify email domain.');
+      if (err.response?.data?.retry_after) {
+        setResendCooldown(err.response.data.retry_after);
+      }
+      setEmailError(
+        err.response?.data?.email?.[0] ||
+        err.response?.data?.detail ||
+        err.response?.data?.error ||
+        'Unable to send verification code. Please check your university email.'
+      );
     } finally {
       setLoading(false);
     }
@@ -305,48 +350,26 @@ export default function OnboardingPage({ isLoginDefault = false }) {
   // ----------------------------------------------------
   // STEP 2: Email Verification (OTP)
   // ----------------------------------------------------
-  const handleOtpChange = (index, value) => {
-    if (value.length > 1) {
-      const pasted = value.slice(0, 6).split('');
-      const newOtp = [...otp];
-      pasted.forEach((char, idx) => {
-        if (idx < 6) newOtp[idx] = char;
-      });
-      setOtp(newOtp);
-      const nextInput = document.getElementById(`otp-input-${Math.min(pasted.length, 5)}`);
-      if (nextInput) nextInput.focus();
-      return;
-    }
-
-    const newOtp = [...otp];
-    newOtp[index] = value;
-    setOtp(newOtp);
-
-    if (value && index < 5) {
-      const nextInput = document.getElementById(`otp-input-${index + 1}`);
-      if (nextInput) nextInput.focus();
-    }
-  };
-
-  const handleOtpKeyDown = (index, e) => {
-    if (e.key === 'Backspace' && !otp[index] && index > 0) {
-      const prevInput = document.getElementById(`otp-input-${index - 1}`);
-      if (prevInput) prevInput.focus();
-    }
-  };
-
   const handleResendOtp = async () => {
     if (resendCooldown > 0) return;
     setLoading(true);
     setEmailError('');
+    setStepInfo('');
     try {
       const res = await api.post('/auth/step2-resend-otp/', { email: email.trim().toLowerCase() });
-      if (res.data.otp_code) {
-        setDemoOtpHint(res.data.otp_code);
-      }
-      setResendCooldown(60);
+      setOtp(['', '', '', '', '', '']);
+      setResendCooldown(res.data.cooldown_seconds || 60);
+      setStepInfo(res.data.message || 'A new verification code has been sent to your email.');
     } catch (err) {
-      setEmailError('Could not resend OTP. Please try again shortly.');
+      if (err.response?.data?.retry_after) {
+        setResendCooldown(err.response.data.retry_after);
+      }
+      setEmailError(
+        err.response?.data?.email?.[0] ||
+        err.response?.data?.detail ||
+        err.response?.data?.error ||
+        'Could not resend OTP. Please try again shortly.'
+      );
     } finally {
       setLoading(false);
     }
@@ -355,6 +378,7 @@ export default function OnboardingPage({ isLoginDefault = false }) {
   const handleStep2VerifySubmit = async (e) => {
     e.preventDefault();
     setEmailError('');
+    setStepInfo('');
     const otpCode = otp.join('');
     if (otpCode.length !== 6) {
       setEmailError('Please enter all 6 digits of your verification code.');
@@ -370,9 +394,141 @@ export default function OnboardingPage({ isLoginDefault = false }) {
       setVerificationToken(res.data.verification_token);
       setStep(3);
     } catch (err) {
-      setEmailError(err.response?.data?.error || 'Invalid or expired verification code.');
+      setEmailError(
+        err.response?.data?.otp_code?.[0] ||
+        err.response?.data?.non_field_errors?.[0] ||
+        err.response?.data?.detail ||
+        err.response?.data?.error ||
+        'Invalid or expired verification code.'
+      );
     } finally {
       setLoading(false);
+    }
+  };
+
+  // ----------------------------------------------------
+  // FORGOT PASSWORD & RESET FLOW
+  // ----------------------------------------------------
+  const handleForgotEmailSubmit = async (e) => {
+    e.preventDefault();
+    setForgotError('');
+    setForgotInfo('');
+    const cleanEmail = forgotEmail.trim().toLowerCase();
+    if (!isValidUniversityEmail(cleanEmail)) {
+      setForgotError('Please enter an official @gbu.ac.in university email.');
+      return;
+    }
+
+    setForgotLoading(true);
+    try {
+      const res = await api.post('/auth/forgot-password/', { email: cleanEmail });
+      setForgotOtp(['', '', '', '', '', '']);
+      setForgotCooldown(res.data.cooldown_seconds || 60);
+      setForgotInfo(res.data.message || 'If an account exists, a 6-digit code has been sent.');
+      setForgotStep(2);
+    } catch (err) {
+      if (err.response?.data?.retry_after) {
+        setForgotCooldown(err.response.data.retry_after);
+      }
+      setForgotError(
+        err.response?.data?.email?.[0] ||
+        err.response?.data?.detail ||
+        err.response?.data?.error ||
+        'Unable to process password reset request.'
+      );
+    } finally {
+      setForgotLoading(false);
+    }
+  };
+
+  const handleForgotResendOtp = async () => {
+    if (forgotCooldown > 0) return;
+    setForgotLoading(true);
+    setForgotError('');
+    setForgotInfo('');
+    try {
+      const res = await api.post('/auth/forgot-password/resend-otp/', { email: forgotEmail.trim().toLowerCase() });
+      setForgotOtp(['', '', '', '', '', '']);
+      setForgotCooldown(res.data.cooldown_seconds || 60);
+      setForgotInfo(res.data.message || 'A new verification code has been sent if the account exists.');
+    } catch (err) {
+      if (err.response?.data?.retry_after) {
+        setForgotCooldown(err.response.data.retry_after);
+      }
+      setForgotError(
+        err.response?.data?.detail ||
+        err.response?.data?.error ||
+        'Could not resend verification code.'
+      );
+    } finally {
+      setForgotLoading(false);
+    }
+  };
+
+  const handleForgotVerifyOtpSubmit = async (e) => {
+    e.preventDefault();
+    setForgotError('');
+    setForgotInfo('');
+    const otpCode = forgotOtp.join('');
+    if (otpCode.length !== 6) {
+      setForgotError('Please enter all 6 digits of your verification code.');
+      return;
+    }
+
+    setForgotLoading(true);
+    try {
+      const res = await api.post('/auth/forgot-password/verify-otp/', {
+        email: forgotEmail.trim().toLowerCase(),
+        otp_code: otpCode,
+      });
+      setForgotResetToken(res.data.reset_token);
+      setForgotStep(3);
+    } catch (err) {
+      setForgotError(
+        err.response?.data?.otp_code?.[0] ||
+        err.response?.data?.non_field_errors?.[0] ||
+        err.response?.data?.detail ||
+        err.response?.data?.error ||
+        'Invalid or expired verification code.'
+      );
+    } finally {
+      setForgotLoading(false);
+    }
+  };
+
+  const handleResetPasswordSubmit = async (e) => {
+    e.preventDefault();
+    setForgotError('');
+
+    if (forgotPassword.length < 6) {
+      setForgotError('Password must be at least 6 characters long.');
+      return;
+    }
+    if (forgotPassword !== forgotPasswordConfirm) {
+      setForgotError('Passwords do not match.');
+      return;
+    }
+
+    setForgotLoading(true);
+    try {
+      await api.post('/auth/reset-password/', {
+        email: forgotEmail.trim().toLowerCase(),
+        reset_token: forgotResetToken,
+        new_password: forgotPassword,
+        new_password_confirm: forgotPasswordConfirm,
+      });
+      setForgotStep(4);
+    } catch (err) {
+      setForgotError(
+        err.response?.data?.new_password?.[0] ||
+        err.response?.data?.new_password_confirm?.[0] ||
+        err.response?.data?.reset_token?.[0] ||
+        err.response?.data?.detail ||
+        err.response?.data?.error ||
+        'Could not reset password. Please request a new code.'
+      );
+    } finally {
+      setForgotLoading(false);
     }
   };
 
@@ -410,9 +566,12 @@ export default function OnboardingPage({ isLoginDefault = false }) {
       setStep(4);
     } catch (err) {
       setEmailError(
-        err.response?.data?.password_confirm?.[0] || 
-        err.response?.data?.verification_token?.[0] || 
-        err.response?.data?.error || 
+        err.response?.data?.password?.[0] ||
+        err.response?.data?.password_confirm?.[0] ||
+        err.response?.data?.verification_token?.[0] ||
+        err.response?.data?.email?.[0] ||
+        err.response?.data?.detail ||
+        err.response?.data?.error ||
         'Account creation failed. Please check your inputs.'
       );
     } finally {
@@ -550,17 +709,23 @@ export default function OnboardingPage({ isLoginDefault = false }) {
           </Link>
 
           <div className="text-xs text-slate-500">
-            {isLoginMode ? "Don't have an account? " : "Already registered? "}
+            {isForgotMode || isLoginMode ? "Don't have an account? " : "Already registered? "}
             <button
               type="button"
               onClick={() => {
-                setIsLoginMode(!isLoginMode);
+                if (isForgotMode) {
+                  setIsForgotMode(false);
+                  setIsLoginMode(false);
+                } else {
+                  setIsLoginMode(!isLoginMode);
+                }
                 setEmailError('');
                 setLoginError('');
+                setForgotError('');
               }}
               className="text-slate-900 font-semibold hover:underline cursor-pointer ml-1"
             >
-              {isLoginMode ? 'Sign Up' : 'Sign In'}
+              {isForgotMode || isLoginMode ? 'Sign Up' : 'Sign In'}
             </button>
           </div>
         </div>
@@ -568,8 +733,210 @@ export default function OnboardingPage({ isLoginDefault = false }) {
 
       {/* Main Minimalist Container */}
       <main className="flex-1 flex items-center justify-center px-4 py-10 sm:py-16">
-        <div className="w-full max-w-lg bg-white rounded-2xl border border-slate-200/80 p-7 sm:p-9 shadow-xs">
-          {isLoginMode ? (
+        <PageReveal className="w-full max-w-lg bg-white rounded-2xl border border-slate-200/80 p-7 sm:p-9 shadow-xs">
+          {isForgotMode ? (
+            /* ==================================================== */
+            /* FORGOT PASSWORD & RESET FLOW                         */
+            /* ==================================================== */
+            <div className="space-y-6 animate-fade-in">
+              <div>
+                <div className="w-10 h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center mb-3 shadow-xs">
+                  <KeyRound className="w-5 h-5 text-[#ee6963]" />
+                </div>
+                <h1 className="text-xl font-bold text-slate-900 tracking-tight">
+                  {forgotStep === 1 && 'Reset Password'}
+                  {forgotStep === 2 && 'Enter Verification Code'}
+                  {forgotStep === 3 && 'Set New Password'}
+                  {forgotStep === 4 && 'Password Updated'}
+                </h1>
+                <p className="text-xs text-slate-500 mt-1">
+                  {forgotStep === 1 && 'Enter your verified @gbu.ac.in email to receive a 6-digit reset OTP.'}
+                  {forgotStep === 2 && `Enter the 6-digit code sent to ${forgotEmail}. Code expires in 5 minutes.`}
+                  {forgotStep === 3 && 'Create a strong new password for your GBUverse account.'}
+                  {forgotStep === 4 && 'Your password has been updated. All previous sessions have been signed out.'}
+                </p>
+              </div>
+
+              {forgotError && (
+                <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-100 text-xs text-rose-700 flex items-start gap-2.5 animate-fade-in">
+                  <AlertCircle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
+                  <div className="leading-relaxed font-medium">{forgotError}</div>
+                </div>
+              )}
+
+              {forgotInfo && (
+                <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-100 text-xs text-emerald-700 flex items-start gap-2.5 animate-fade-in">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                  <div className="leading-relaxed font-medium">{forgotInfo}</div>
+                </div>
+              )}
+
+              {forgotStep === 1 && (
+                <form onSubmit={handleForgotEmailSubmit} className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      University Email Address
+                    </label>
+                    <div className="relative">
+                      <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="email"
+                        required
+                        value={forgotEmail}
+                        onChange={(e) => setForgotEmail(e.target.value)}
+                        placeholder="235UCD010@gbu.ac.in"
+                        className="w-full pl-10 pr-4 py-2.5 text-sm rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:outline-none focus:border-slate-900 focus:ring-2 focus:ring-slate-900/5 transition-all text-slate-900"
+                      />
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={forgotLoading || !forgotEmail.trim()}
+                    className="w-full py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-xs transition-all flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                  >
+                    <span>{forgotLoading ? 'Sending Code...' : 'Send Reset Code'}</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </form>
+              )}
+
+              {forgotStep === 2 && (
+                <form onSubmit={handleForgotVerifyOtpSubmit} className="space-y-5">
+                  <OtpInput
+                    value={forgotOtp}
+                    onChange={setForgotOtp}
+                    disabled={forgotLoading}
+                    idPrefix="forgot-otp-input"
+                  />
+
+                  <div className="flex items-center justify-between text-xs pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setForgotStep(1);
+                        setForgotError('');
+                        setForgotInfo('');
+                      }}
+                      className="text-slate-500 hover:text-slate-800 font-medium inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5" /> Change email
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={forgotCooldown > 0 || forgotLoading}
+                      onClick={handleForgotResendOtp}
+                      className="text-slate-900 font-semibold hover:underline disabled:text-slate-400 cursor-pointer disabled:cursor-not-allowed"
+                    >
+                      {forgotCooldown > 0 ? `Resend in ${forgotCooldown}s` : 'Resend code'}
+                    </button>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={forgotLoading || forgotOtp.join('').length !== 6}
+                    className="w-full py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-xs transition-all flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                  >
+                    <span>{forgotLoading ? 'Verifying...' : 'Verify Reset Code'}</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </form>
+              )}
+
+              {forgotStep === 3 && (
+                <form onSubmit={handleResetPasswordSubmit} className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      New Password
+                    </label>
+                    <div className="relative">
+                      <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type={showForgotPassword ? 'text' : 'password'}
+                        required
+                        value={forgotPassword}
+                        onChange={(e) => setForgotPassword(e.target.value)}
+                        placeholder="Minimum 6 characters"
+                        className="w-full pl-10 pr-10 py-2.5 text-sm rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:outline-none focus:border-slate-900 transition-all text-slate-900"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowForgotPassword(!showForgotPassword)}
+                        className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                      >
+                        {showForgotPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      Confirm New Password
+                    </label>
+                    <div className="relative">
+                      <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type={showForgotPassword ? 'text' : 'password'}
+                        required
+                        value={forgotPasswordConfirm}
+                        onChange={(e) => setForgotPasswordConfirm(e.target.value)}
+                        placeholder="Re-enter new password"
+                        className="w-full pl-10 pr-4 py-2.5 text-sm rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:outline-none focus:border-slate-900 transition-all text-slate-900"
+                      />
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={forgotLoading || forgotPassword.length < 6 || forgotPassword !== forgotPasswordConfirm}
+                    className="w-full py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-xs transition-all flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                  >
+                    <span>{forgotLoading ? 'Updating Password...' : 'Reset Password'}</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </form>
+              )}
+
+              {forgotStep === 4 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsForgotMode(false);
+                    setIsLoginMode(true);
+                    setLoginIdentifier(forgotEmail);
+                    setForgotStep(1);
+                    setForgotPassword('');
+                    setForgotPasswordConfirm('');
+                    setForgotResetToken('');
+                    setForgotError('');
+                    setForgotInfo('');
+                  }}
+                  className="w-full py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <span>Back to Sign In</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              )}
+
+              {forgotStep !== 4 && (
+                <div className="text-center pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsForgotMode(false);
+                      setIsLoginMode(true);
+                      setForgotError('');
+                      setForgotInfo('');
+                    }}
+                    className="text-xs text-slate-500 hover:text-slate-900 font-medium cursor-pointer"
+                  >
+                    Remembered your password? <span className="font-bold underline text-slate-800">Sign In</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : isLoginMode ? (
             /* ==================================================== */
             /* SIGN IN FORM                                         */
             /* ==================================================== */
@@ -616,6 +983,19 @@ export default function OnboardingPage({ isLoginDefault = false }) {
                     <label className="block text-xs font-semibold text-slate-700">
                       Password
                     </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsForgotMode(true);
+                        setForgotStep(1);
+                        setForgotError('');
+                        setForgotInfo('');
+                        if (loginIdentifier.includes('@')) setForgotEmail(loginIdentifier);
+                      }}
+                      className="text-[11px] font-semibold text-[#ee6963] hover:text-[#db4d46] hover:underline cursor-pointer"
+                    >
+                      Forgot password?
+                    </button>
                   </div>
                   <div className="relative">
                     <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -655,7 +1035,7 @@ export default function OnboardingPage({ isLoginDefault = false }) {
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
-                    onClick={() => handleQuickLogin('235ucd010@gbu.ac.in', 'admin123')}
+                    onClick={() => handleQuickLogin('235ucd010@gbu.ac.in', 'kazi2004')}
                     className="p-2.5 rounded-xl border border-slate-200 hover:border-slate-400 hover:bg-slate-50 text-left transition-all cursor-pointer flex items-center gap-2"
                   >
                     <img
@@ -671,7 +1051,7 @@ export default function OnboardingPage({ isLoginDefault = false }) {
 
                   <button
                     type="button"
-                    onClick={() => handleQuickLogin('jane.cooper@student.gbu.ac.in', 'admin123')}
+                    onClick={() => handleQuickLogin('jane.cooper@student.gbu.ac.in', 'password123')}
                     className="p-2.5 rounded-xl border border-slate-200 hover:border-slate-400 hover:bg-slate-50 text-left transition-all cursor-pointer flex items-center gap-2"
                   >
                     <img
@@ -808,44 +1188,33 @@ export default function OnboardingPage({ isLoginDefault = false }) {
                   Verify Email
                 </h1>
                 <p className="text-xs text-slate-500 mt-1">
-                  Enter the 6-digit verification code sent to <strong className="text-slate-800">{email}</strong>
+                  Enter the 6-digit verification code sent to <strong className="text-slate-800">{email}</strong>. Expires in 5 minutes.
                 </p>
               </div>
 
-              {/* Dev Demo OTP shortcut */}
-              {demoOtpHint && (
-                <div className="p-3 bg-slate-50 border border-slate-200/80 rounded-xl text-xs flex items-center justify-between">
-                  <span className="text-slate-600">Verification code: <strong className="font-mono font-bold text-slate-900">{demoOtpHint}</strong></span>
-                  <button
-                    type="button"
-                    onClick={() => setOtp(demoOtpHint.split(''))}
-                    className="px-2 py-0.5 bg-white text-slate-800 font-semibold rounded text-[11px] border border-slate-200 hover:bg-slate-100 transition-all cursor-pointer"
-                  >
-                    Paste
-                  </button>
+              {stepInfo && (
+                <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-100 text-xs text-emerald-700 flex items-start gap-2.5 animate-fade-in">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                  <div className="leading-relaxed font-medium">{stepInfo}</div>
                 </div>
               )}
 
               <form onSubmit={handleStep2VerifySubmit} className="space-y-5">
-                <div className="flex justify-center gap-2">
-                  {otp.map((digit, idx) => (
-                    <input
-                      key={idx}
-                      id={`otp-input-${idx}`}
-                      type="text"
-                      maxLength="1"
-                      value={digit}
-                      onChange={(e) => handleOtpChange(idx, e.target.value)}
-                      onKeyDown={(e) => handleOtpKeyDown(idx, e)}
-                      className="w-11 h-12 text-center text-xl font-bold font-mono rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-slate-900 focus:outline-none transition-all text-slate-900"
-                    />
-                  ))}
-                </div>
+                <OtpInput
+                  value={otp}
+                  onChange={setOtp}
+                  disabled={loading}
+                  idPrefix="otp-input"
+                />
 
                 <div className="flex items-center justify-between text-xs pt-1">
                   <button
                     type="button"
-                    onClick={() => setStep(1)}
+                    onClick={() => {
+                      setStep(1);
+                      setEmailError('');
+                      setStepInfo('');
+                    }}
                     className="text-slate-500 hover:text-slate-800 font-medium inline-flex items-center gap-1 cursor-pointer"
                   >
                     <ArrowLeft className="w-3.5 h-3.5" /> Back
@@ -1220,7 +1589,7 @@ export default function OnboardingPage({ isLoginDefault = false }) {
             </>
           )}
 
-        </div>
+        </PageReveal>
       </main>
 
       {/* Minimal Footer */}

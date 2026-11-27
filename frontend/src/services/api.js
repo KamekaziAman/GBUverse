@@ -1,6 +1,32 @@
 import axios from 'axios';
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000/api';
+export const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000/api';
+export const API_ORIGIN = API_BASE_URL.replace(/\/api\/?$/, '');
+
+export function resolveMediaUrl(url) {
+  if (!url) return '';
+  if (
+    url.startsWith('http://') ||
+    url.startsWith('https://') ||
+    url.startsWith('data:') ||
+    url.startsWith('blob:')
+  ) {
+    return url;
+  }
+  if (url.startsWith('/')) {
+    return `${API_ORIGIN}${url}`;
+  }
+  return url;
+}
+
+export function getAuthToken() {
+  return localStorage.getItem('gbu_token') || localStorage.getItem('gbu_social_token') || '';
+}
+
+export function getWebSocketUrl(token) {
+  const wsBase = API_ORIGIN.replace(/^http/i, 'ws');
+  return `${wsBase}/ws/messaging/?token=${encodeURIComponent(token || '')}`;
+}
 
 const api = axios.create({
   baseURL: API_BASE_URL,
@@ -12,7 +38,7 @@ const api = axios.create({
 // Request interceptor to attach JWT token if present
 api.interceptors.request.use(
   (config) => {
-    const token = localStorage.getItem('gbu_token') || localStorage.getItem('gbu_social_token');
+    const token = getAuthToken();
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }

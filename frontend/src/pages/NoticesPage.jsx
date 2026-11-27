@@ -1,94 +1,145 @@
 import React, { useState, useEffect } from 'react';
 import Header from '../components/layout/Header';
 import LeftSidebar from '../components/layout/LeftSidebar';
-import MobileNav from '../components/layout/MobileNav';
-import { 
-  Megaphone, FileText, ShieldCheck, Download, Search, 
-  BookOpen, Home, Bell, Calendar, ChevronRight, X, AlertCircle 
+import {
+  FileText,
+  ShieldCheck,
+  Search,
+  ExternalLink,
+  AlertCircle,
+  RefreshCw,
+  Calendar,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import api from '../services/api';
+import { PageReveal } from '../components/common/MotionPrimitives';
+
+const PAGE_SIZE = 5;
+
+function getPageNumbers(currentPage, totalPages) {
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, i) => i + 1);
+  }
+  const pages = [1];
+  const start = Math.max(2, currentPage - 1);
+  const end = Math.min(totalPages - 1, currentPage + 1);
+  if (start > 2) pages.push('...');
+  for (let p = start; p <= end; p += 1) pages.push(p);
+  if (end < totalPages - 1) pages.push('...');
+  pages.push(totalPages);
+  return pages;
+}
 
 export default function NoticesPage() {
   const [notices, setNotices] = useState([]);
+  const [syncInfo, setSyncInfo] = useState(null);
+  const [pagination, setPagination] = useState({
+    page: 1,
+    page_size: PAGE_SIZE,
+    total_pages: 1,
+    total_count: 0,
+    has_next: false,
+    has_previous: false,
+  });
   const [category, setCategory] = useState('all');
   const [search, setSearch] = useState('');
-  const [activeNotice, setActiveNotice] = useState(null);
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [loading, setLoading] = useState(true);
+  const [syncing, setSyncing] = useState(false);
+  const [error, setError] = useState('');
 
   const categories = [
     { id: 'all', label: 'All Notices' },
     { id: 'examination', label: 'Examination Cell' },
-    { id: 'library', label: 'Central Library' },
-    { id: 'hostel', label: 'Hostel Allotment' },
-    { id: 'academic', label: 'Academic & Dean' },
+    { id: 'academic', label: 'Academic & Internships' },
     { id: 'scholarship', label: 'Scholarships' },
+    { id: 'admissions', label: 'Admissions' },
+    { id: 'hostel', label: 'Hostel' },
+    { id: 'library', label: 'Library' },
+    { id: 'general', label: 'General' },
   ];
 
-  const fetchNotices = async () => {
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search.trim());
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  const fetchNotices = async (targetPage = page) => {
+    setLoading(true);
+    setError('');
     try {
-      const res = await api.get(`/notices/?category=${category}`);
-      setNotices(res.data);
-    } catch (e) {
-      setNotices([
-        {
-          id: 1,
-          title: 'Mid-Semester Examination Notice (MSE Odd 2026)',
-          category: 'examination',
-          summary: 'The Mid-Semester Examinations (MSE) for Odd Semester 2026 will commence from October 28.',
-          content: 'The Mid-Semester Examinations (MSE) for Odd Semester 2026 will commence from October 28, 2026 for all undergraduate, postgraduate, and doctoral programs across SOICT, SOM, SOB, and SOBT. Students must ensure 75% minimum attendance to receive admit cards. The comprehensive schedule is accessible in the Examination portal.',
-          issued_by: 'Controller of Examinations',
-          target_departments: 'All Schools & Departments',
-          importance: 'high',
-          created_at: '2 hours ago',
-          is_official: true,
-        },
-        {
-          id: 2,
-          title: 'Central Library Extended Timings Notice',
-          category: 'library',
-          summary: 'Central Library will remain open from 8:00 AM to 10:00 PM during examination period.',
-          content: 'In view of the upcoming Mid-Semester Examinations, the Central Bodhisattva Dr. B.R. Ambedkar Library will operate extended hours from 8:00 AM to 10:00 PM daily (including Saturdays and Sundays) effective immediately. High-speed Wi-Fi and air-conditioned silent study reading pods are accessible to all registered students.',
-          issued_by: 'Chief Librarian Office',
-          target_departments: 'All University Students',
-          importance: 'normal',
-          created_at: '1 day ago',
-          is_official: true,
-        },
-        {
-          id: 3,
-          title: 'Hostel Allotment Results: Odd Semester 2026',
-          category: 'hostel',
-          summary: 'Hostel allotment results for newly admitted students are now available on the portal.',
-          content: 'Hostel allotment results for newly admitted 1st year and lateral entry students have been finalized. Students can view room allocations for Sant Kabir (Boys) and Rani Laxmi Bai (Girls) hostels on the student ERP portal. Possessions begin this Friday.',
-          issued_by: 'Chief Warden Office',
-          target_departments: 'Hostel Residents',
-          importance: 'normal',
-          created_at: '2 days ago',
-          is_official: true,
-        },
-        {
-          id: 4,
-          title: 'Campus Placement Drive: Google & Microsoft Registration',
-          category: 'academic',
-          summary: 'Eligible 7th semester B.Tech CSE/ECE students must register before Oct 15.',
-          content: 'Corporate Resource Center (CRC) announces campus recruitment drive for Software Engineer roles with stipend ₹1.2L/month and CTC 28-44 LPA. Shortlisted students must attend coding rounds in the Virtual Computing Lab.',
-          issued_by: 'Training & Placement Cell',
-          target_departments: 'SOICT (CSE & ECE)',
-          importance: 'urgent',
-          created_at: '3 days ago',
-          is_official: true,
-        },
-      ]);
+      const params = new URLSearchParams({
+        category,
+        page: String(targetPage),
+        page_size: String(PAGE_SIZE),
+      });
+      if (debouncedSearch) {
+        params.set('search', debouncedSearch);
+      }
+      const res = await api.get(`/notices/?${params.toString()}`);
+      const list = Array.isArray(res.data) ? res.data : (res.data?.notices || []);
+      setNotices(list);
+      setSyncInfo(res.data?.sync || null);
+      if (res.data?.pagination) {
+        setPagination(res.data.pagination);
+      } else {
+        setPagination({
+          page: 1,
+          page_size: PAGE_SIZE,
+          total_pages: 1,
+          total_count: list.length,
+          has_next: false,
+          has_previous: false,
+        });
+      }
+    } catch {
+      setNotices([]);
+      setError('Unable to load official university notices. Please try again.');
+    } finally {
+      setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchNotices();
-  }, [category]);
+    fetchNotices(page);
+  }, [category, debouncedSearch, page]);
 
-  const filteredNotices = notices.filter(n => 
-    n.title.toLowerCase().includes(search.toLowerCase()) || 
-    n.summary.toLowerCase().includes(search.toLowerCase())
-  );
+  const handleCategoryChange = (catId) => {
+    setCategory(catId);
+    setPage(1);
+  };
+
+  const handleSearchChange = (e) => {
+    setSearch(e.target.value);
+    setPage(1);
+  };
+
+  const handlePageChange = (nextPage) => {
+    if (nextPage < 1 || nextPage > pagination.total_pages || nextPage === page) return;
+    setPage(nextPage);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleManualSync = async () => {
+    setSyncing(true);
+    try {
+      await api.post('/notices/sync/');
+      setPage(1);
+      await fetchNotices(1);
+    } catch {
+      setError('Unable to sync with www.gbu.ac.in right now.');
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  const startItem = pagination.total_count === 0 ? 0 : (pagination.page - 1) * pagination.page_size + 1;
+  const endItem = Math.min(pagination.page * pagination.page_size, pagination.total_count);
+  const pageNumbers = getPageNumbers(pagination.page, pagination.total_pages);
 
   return (
     <div className="min-h-screen bg-transparent text-slate-800 pb-28 md:pb-10">
@@ -96,36 +147,53 @@ export default function NoticesPage() {
 
       <main className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-5">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
-          
           <div className="hidden md:block md:col-span-4 lg:col-span-3 sticky top-20">
             <LeftSidebar />
           </div>
 
-          <div className="col-span-1 md:col-span-8 lg:col-span-9 space-y-5">
-            
+          <PageReveal className="col-span-1 md:col-span-8 lg:col-span-9 space-y-5">
             {/* Header */}
             <div className="bg-white rounded-2xl p-6 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.02)] flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <h1 className="text-xl font-bold text-slate-900 tracking-tight">University Official Notice Board</h1>
                   <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200 flex items-center gap-1">
-                    <ShieldCheck className="w-3.5 h-3.5 text-blue-600" /> Authenticated Circulars
+                    <ShieldCheck className="w-3.5 h-3.5 text-blue-600" /> Official GBU Feed
                   </span>
                 </div>
-                <p className="text-xs text-slate-500 mt-1">
-                  Centralized repository of verified circulars issued by the Registrar, Controller of Examinations, and Dean offices.
+                <p className="text-xs text-slate-500 mt-1 flex items-center gap-2 flex-wrap">
+                  <span>Synced from</span>
+                  <a
+                    href="https://www.gbu.ac.in/page/notices"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-indigo-600 hover:underline font-medium inline-flex items-center gap-1"
+                  >
+                    gbu.ac.in/page/notices <ExternalLink className="w-3 h-3" />
+                  </a>
                 </p>
               </div>
 
-              <div className="relative w-full sm:w-64">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search notices..."
-                  className="w-full pl-9 pr-3 py-1.5 text-xs rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:border-indigo-400"
-                />
+              <div className="flex items-center gap-2 w-full sm:w-auto">
+                <div className="relative flex-1 sm:w-64">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={search}
+                    onChange={handleSearchChange}
+                    placeholder="Search official notices..."
+                    className="w-full pl-9 pr-3 py-1.5 text-xs rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:border-indigo-400"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={handleManualSync}
+                  disabled={syncing}
+                  title="Refresh notices from gbu.ac.in"
+                  className="p-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-600 hover:bg-slate-100 disabled:opacity-50 cursor-pointer"
+                >
+                  <RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} />
+                </button>
               </div>
             </div>
 
@@ -134,125 +202,155 @@ export default function NoticesPage() {
               {categories.map((cat) => (
                 <button
                   key={cat.id}
-                  onClick={() => setCategory(cat.id)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors ${category === cat.id ? 'bg-indigo-600 text-white shadow-sm' : 'bg-white text-slate-600 border border-slate-200/80 hover:bg-slate-50'}`}
+                  onClick={() => handleCategoryChange(cat.id)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                    category === cat.id
+                      ? 'bg-indigo-600 text-white shadow-sm'
+                      : 'bg-white text-slate-600 border border-slate-200/80 hover:bg-slate-50'
+                  }`}
                 >
                   {cat.label}
                 </button>
               ))}
             </div>
 
+            {/* Sync / Error Notice Banner */}
+            {(error || syncInfo?.status === 'error') && (
+              <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-start gap-3 text-xs text-amber-800">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+                <div>
+                  <span className="font-semibold">
+                    {error || 'Official GBU website is temporarily unreachable.'}
+                  </span>{' '}
+                  {notices.length > 0 && 'Showing previously synced notices.'}
+                </div>
+              </div>
+            )}
+
             {/* Notices List */}
             <div className="space-y-3">
-              {filteredNotices.map((notice) => (
-                <div
-                  key={notice.id}
-                  onClick={() => setActiveNotice(notice)}
-                  className="bg-white rounded-2xl p-5 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.02)] hover:border-indigo-300 hover:shadow-md cursor-pointer transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4 group"
-                >
-                  <div className="flex items-start gap-4">
-                    <div className="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                      <FileText className="w-6 h-6" />
-                    </div>
-
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700 capitalize">
-                          {notice.category}
-                        </span>
-                        {notice.importance === 'urgent' && (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700">
-                            Urgent Notice
-                          </span>
-                        )}
-                        <span className="text-[11px] text-slate-400">
-                          {notice.created_at || 'Recently'}
-                        </span>
-                      </div>
-
-                      <h3 className="font-bold text-sm sm:text-base text-slate-900 group-hover:text-indigo-600 transition-colors">
-                        {notice.title}
-                      </h3>
-
-                      <p className="text-xs text-slate-500 line-clamp-2 leading-relaxed">
-                        {notice.summary}
-                      </p>
-
-                      <div className="text-[11px] text-slate-400 pt-1 flex items-center gap-2">
-                        <span>Issued by: <strong className="text-slate-600">{notice.issued_by}</strong></span>
-                        <span>•</span>
-                        <span>Audience: {notice.target_departments}</span>
-                      </div>
+              {loading ? (
+                [1, 2, 3, 4, 5].map((idx) => (
+                  <div
+                    key={idx}
+                    className="bg-white rounded-2xl p-5 border border-slate-100 flex items-center gap-4 animate-pulse"
+                  >
+                    <div className="w-12 h-12 rounded-2xl bg-slate-100 shrink-0" />
+                    <div className="flex-1 space-y-2">
+                      <div className="h-3 bg-slate-100 rounded w-1/4" />
+                      <div className="h-4 bg-slate-100 rounded w-3/4" />
                     </div>
                   </div>
-
-                  <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
-                    <button className="px-3.5 py-1.5 rounded-xl bg-slate-50 group-hover:bg-indigo-50 text-slate-700 group-hover:text-indigo-600 text-xs font-semibold flex items-center gap-1 transition-colors">
-                      <span>Read Circular</span>
-                      <ChevronRight className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
+                ))
+              ) : notices.length === 0 ? (
+                <div className="bg-white rounded-2xl p-10 border border-slate-100 text-center space-y-2">
+                  <FileText className="w-8 h-8 text-slate-300 mx-auto" />
+                  <p className="text-sm font-semibold text-slate-700">No official notices found</p>
+                  <p className="text-xs text-slate-400">
+                    {search ? 'Try a different search keyword or category.' : 'No notices are available for this category right now.'}
+                  </p>
                 </div>
-              ))}
+              ) : (
+                notices.map((notice) => (
+                  <a
+                    key={notice.id}
+                    href={notice.pdf_attachment_url || 'https://www.gbu.ac.in/page/notices'}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="bg-white rounded-2xl p-5 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.02)] hover:border-indigo-300 hover:shadow-md transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4 group"
+                  >
+                    <div className="flex items-start gap-4">
+                      <div className="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                        <FileText className="w-6 h-6" />
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700 capitalize">
+                            {notice.category}
+                          </span>
+                          {(notice.formatted_date || notice.published_date_text) && (
+                            <span className="text-[11px] text-slate-500 font-medium inline-flex items-center gap-1">
+                              <Calendar className="w-3 h-3 text-slate-400" />
+                              {notice.formatted_date || notice.published_date_text}
+                            </span>
+                          )}
+                        </div>
+
+                        <h3 className="font-bold text-sm sm:text-base text-slate-900 group-hover:text-indigo-600 transition-colors">
+                          {notice.title}
+                        </h3>
+
+                        <div className="text-[11px] text-slate-400">
+                          Source: <strong className="text-slate-600">{notice.issued_by || 'Gautam Buddha University'}</strong>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
+                      <span className="px-3.5 py-1.5 rounded-xl bg-slate-50 group-hover:bg-indigo-50 text-slate-700 group-hover:text-indigo-600 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors">
+                        <span>Open Document</span>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </span>
+                    </div>
+                  </a>
+                ))
+              )}
             </div>
 
-          </div>
+            {/* Pagination Controls */}
+            {!loading && pagination.total_pages > 1 && (
+              <div className="bg-white rounded-2xl px-5 py-3.5 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.02)] flex flex-col sm:flex-row items-center justify-between gap-3">
+                <p className="text-xs text-slate-500">
+                  Showing <strong className="text-slate-800">{startItem}</strong>–<strong className="text-slate-800">{endItem}</strong> of{' '}
+                  <strong className="text-slate-800">{pagination.total_count}</strong> notices
+                </p>
 
+                <div className="flex items-center gap-1.5 flex-wrap justify-center">
+                  <button
+                    type="button"
+                    onClick={() => handlePageChange(pagination.page - 1)}
+                    disabled={!pagination.has_previous}
+                    className="px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" /> Prev
+                  </button>
+
+                  {pageNumbers.map((item, idx) =>
+                    item === '...' ? (
+                      <span key={`ellipsis-${idx}`} className="px-2 text-xs text-slate-400">
+                        ...
+                      </span>
+                    ) : (
+                      <button
+                        key={item}
+                        type="button"
+                        onClick={() => handlePageChange(item)}
+                        className={`min-w-8 h-8 px-2.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                          item === pagination.page
+                            ? 'bg-indigo-600 text-white shadow-sm'
+                            : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+                        }`}
+                      >
+                        {item}
+                      </button>
+                    )
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => handlePageChange(pagination.page + 1)}
+                    disabled={!pagination.has_next}
+                    className="px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    Next <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
+          </PageReveal>
         </div>
       </main>
-
-      <MobileNav />
-
-      {/* Notice Full Circular Modal */}
-      {activeNotice && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
-          <div className="w-full max-w-xl bg-white rounded-3xl shadow-2xl border border-slate-100 p-6 space-y-4">
-            
-            <div className="flex items-start justify-between border-b border-slate-100 pb-4">
-              <div>
-                <div className="flex items-center gap-2 mb-1">
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 uppercase">
-                    {activeNotice.category} Circular
-                  </span>
-                  <span className="text-xs text-slate-400">Official Release</span>
-                </div>
-                <h2 className="text-base font-bold text-slate-900 leading-tight">
-                  {activeNotice.title}
-                </h2>
-              </div>
-              <button onClick={() => setActiveNotice(null)} className="p-1 text-slate-400 hover:text-slate-600">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="p-3 bg-slate-50 rounded-xl space-y-1 text-xs text-slate-600">
-              <div><strong>Issuing Authority:</strong> {activeNotice.issued_by}</div>
-              <div><strong>Applicable for:</strong> {activeNotice.target_departments}</div>
-              <div><strong>Official Verification:</strong> Digitally Signed & Authenticated</div>
-            </div>
-
-            <div className="py-2 text-xs text-slate-700 leading-relaxed space-y-3 max-h-72 overflow-y-auto">
-              <p>{activeNotice.content}</p>
-            </div>
-
-            <div className="pt-3 border-t border-slate-100 flex justify-end gap-2">
-              <button
-                onClick={() => setActiveNotice(null)}
-                className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100"
-              >
-                Close
-              </button>
-              <button
-                onClick={() => alert('Official university PDF circular downloaded.')}
-                className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold shadow-sm hover:bg-indigo-700 flex items-center gap-1.5"
-              >
-                <Download className="w-4 h-4" /> Download PDF Circular
-              </button>
-            </div>
-
-          </div>
-        </div>
-      )}
 
     </div>
   );

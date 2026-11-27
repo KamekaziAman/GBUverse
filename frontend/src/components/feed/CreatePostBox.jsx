@@ -1,13 +1,15 @@
 import React, { useState, useRef } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { 
   Image as ImageIcon, BarChart2, X, Plus, 
-  Trash2, CheckCircle2, Upload
+  Trash2, CheckCircle2
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { EASE_OUT_EXPO } from '../../utils/motionPresets';
 import api from '../../services/api';
 
 export default function CreatePostBox({ onPostCreated }) {
-  const { user, profile } = useAuth();
+  const { user, profile, refreshUser } = useAuth();
   const [isExpanded, setIsExpanded] = useState(false);
   const [content, setContent] = useState('');
   const [imagesList, setImagesList] = useState([]);
@@ -103,6 +105,7 @@ export default function CreatePostBox({ onPostCreated }) {
     try {
       const res = await api.post('/posts/', postPayload);
       if (onPostCreated) onPostCreated(res.data);
+      if (refreshUser) refreshUser();
       resetForm();
     } catch (err) {
       // Offline fallback
@@ -160,9 +163,17 @@ export default function CreatePostBox({ onPostCreated }) {
         className="hidden"
       />
 
+      <AnimatePresence mode="wait" initial={false}>
       {!isExpanded ? (
         /* Collapsed View (Minimalist & Compact) */
-        <div className="p-3 sm:p-4">
+        <motion.div
+          key="collapsed"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.14 }}
+          className="p-3 sm:p-4"
+        >
           <div className="flex items-center gap-3">
             <img
               src={profile?.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'}
@@ -180,16 +191,24 @@ export default function CreatePostBox({ onPostCreated }) {
             <button
               type="button"
               onClick={() => expandBox('image')}
-              className="p-2 rounded-full hover:bg-slate-100 text-slate-500 hover:text-emerald-600 transition-colors cursor-pointer"
+              className="p-2 rounded-full hover:bg-slate-100 text-slate-500 hover:text-emerald-600 transition-colors active:scale-95 cursor-pointer"
               title="Upload Photos"
             >
               <ImageIcon className="w-5 h-5 text-emerald-500" />
             </button>
           </div>
-        </div>
+        </motion.div>
       ) : (
         /* Expanded View (Compact & Minimalist, No Tags row, Real Image Upload) */
-        <form onSubmit={handleSubmit} className="p-4 space-y-3 animate-in fade-in duration-150">
+        <motion.form
+          key="expanded"
+          initial={{ opacity: 0, y: -4 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -4 }}
+          transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
+          onSubmit={handleSubmit}
+          className="p-4 space-y-3"
+        >
           
           {/* Header Row: Author details & Close button */}
           <div className="flex items-center justify-between">
@@ -365,8 +384,9 @@ export default function CreatePostBox({ onPostCreated }) {
             </div>
           </div>
 
-        </form>
+        </motion.form>
       )}
+      </AnimatePresence>
     </div>
   );
 }

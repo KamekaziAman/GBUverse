@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { MapPin, Users, ChevronRight, Check } from 'lucide-react';
+import { motion } from 'motion/react';
+import { MapPin, Users, ChevronRight } from 'lucide-react';
 import api from '../../services/api';
+import { EASE_OUT_EXPO, TIMING } from '../../utils/motionPresets';
 
 export default function UpcomingEventsBar({ onSelectEvent }) {
   const [events, setEvents] = useState([]);
@@ -66,11 +68,16 @@ export default function UpcomingEventsBar({ onSelectEvent }) {
 
       {/* Horizontal Swipeable Cards on phone, Grid on tablet/desktop */}
       <div className="flex sm:grid sm:grid-cols-2 lg:grid-cols-3 gap-3 overflow-x-auto sm:overflow-visible pb-1 sm:pb-0 no-scrollbar snap-x snap-mandatory">
-        {events.slice(0, 3).map((item) => (
-          <div
+        {events.slice(0, 3).map((item, idx) => (
+          <motion.div
             key={item.id}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.24, delay: idx * TIMING.stagger, ease: EASE_OUT_EXPO }}
+            whileHover={{ y: -2 }}
+            whileTap={{ scale: 0.98 }}
             onClick={() => onSelectEvent && onSelectEvent(item)}
-            className="group relative h-36 sm:h-40 min-w-[250px] sm:min-w-0 flex-1 shrink-0 snap-center rounded-2xl overflow-hidden cursor-pointer shadow-xs hover:shadow-md transition-all duration-200 border border-slate-200/60"
+            className="group relative h-36 sm:h-40 min-w-[250px] sm:min-w-0 flex-1 shrink-0 snap-center rounded-2xl overflow-hidden cursor-pointer shadow-xs hover:shadow-lg transition-shadow duration-200 border border-slate-200/60"
           >
             {/* Background Image with dark overlay */}
             <img
@@ -113,7 +120,7 @@ export default function UpcomingEventsBar({ onSelectEvent }) {
                 </div>
               </div>
             </div>
-          </div>
+          </motion.div>
         ))}
       </div>
     </div>

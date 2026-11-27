@@ -1,14 +1,17 @@
 from django.urls import path
 from .views import (
-    Step1InitiateEmailView,
-    Step2VerifyOTPView,
-    Step2ResendOTPView,
-    Step3CreatePasswordView,
     AcademicMetadataView,
-    Step4ProfileSetupView,
-    LoginView,
     CurrentUserView,
     DemoUsersListView,
+    ForgotPasswordRequestView,
+    ForgotPasswordVerifyOTPView,
+    LoginView,
+    ResetPasswordView,
+    Step1InitiateEmailView,
+    Step2ResendOTPView,
+    Step2VerifyOTPView,
+    Step3CreatePasswordView,
+    Step4ProfileSetupView,
     SwitchPersonaView,
 )
 
@@ -21,7 +24,13 @@ urlpatterns = [
     path('academic-metadata/', AcademicMetadataView.as_view(), name='auth-academic-metadata'),
     path('step4-profile-setup/', Step4ProfileSetupView.as_view(), name='auth-step4-profile-setup'),
 
-    # Existing auth & persona endpoints
+    # Forgot Password & Password Reset OTP Flow
+    path('forgot-password/', ForgotPasswordRequestView.as_view(), name='auth-forgot-password'),
+    path('forgot-password/resend-otp/', ForgotPasswordRequestView.as_view(), name='auth-forgot-password-resend'),
+    path('forgot-password/verify-otp/', ForgotPasswordVerifyOTPView.as_view(), name='auth-forgot-password-verify'),
+    path('reset-password/', ResetPasswordView.as_view(), name='auth-reset-password'),
+
+    # Auth & Session Endpoints
     path('login/', LoginView.as_view(), name='auth-login'),
     path('me/', CurrentUserView.as_view(), name='auth-me'),
     path('demo-users/', DemoUsersListView.as_view(), name='auth-demo-users'),

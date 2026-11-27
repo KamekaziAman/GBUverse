@@ -3,8 +3,9 @@ from django.conf import settings
 
 class Post(models.Model):
     author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='posts')
-    content = models.TextField()
+    content = models.TextField(blank=True, default='')
     images = models.JSONField(default=list, blank=True)
+    attachments = models.JSONField(default=list, blank=True)
     video_url = models.CharField(max_length=500, blank=True, null=True)
     tags = models.JSONField(default=list, blank=True)
     mentions = models.JSONField(default=list, blank=True)
@@ -43,6 +44,7 @@ class PostLike(models.Model):
 class PostComment(models.Model):
     post = models.ForeignKey(Post, related_name='comments', on_delete=models.CASCADE)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, related_name='post_comments', on_delete=models.CASCADE)
+    parent = models.ForeignKey('self', null=True, blank=True, on_delete=models.CASCADE, related_name='replies')
     content = models.TextField()
     likes_count = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -56,6 +58,15 @@ class PostComment(models.Model):
 class SavedPost(models.Model):
     post = models.ForeignKey(Post, related_name='saved_by', on_delete=models.CASCADE)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, related_name='saved_posts', on_delete=models.CASCADE)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ('post', 'user')
+
+
+class PostRepost(models.Model):
+    post = models.ForeignKey(Post, related_name='reposts', on_delete=models.CASCADE)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, related_name='post_reposts', on_delete=models.CASCADE)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

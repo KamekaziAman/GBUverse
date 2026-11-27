@@ -23,7 +23,6 @@ class Event(models.Model):
     end_date = models.DateTimeField(blank=True, null=True)
     location = models.CharField(max_length=200) # e.g. "Academic Block"
     organizer = models.CharField(max_length=150) # e.g. "GBU Coding Club"
-    organizer_club = models.ForeignKey('clubs.Club', null=True, blank=True, on_delete=models.SET_NULL, related_name='events')
     max_spots = models.IntegerField(default=500)
     attendees_count = models.IntegerField(default=0)
     registration_open = models.BooleanField(default=True)

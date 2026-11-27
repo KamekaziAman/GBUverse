@@ -6,7 +6,7 @@ from .models import CampusLocation
 from .serializers import CampusLocationSerializer
 
 class CampusLocationListView(views.APIView):
-    permission_classes = [permissions.AllowAny]
+    permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
         category = request.query_params.get('category')
@@ -26,7 +26,7 @@ class CampusLocationListView(views.APIView):
         return Response(serializer.data)
 
 class CampusLocationDetailView(views.APIView):
-    permission_classes = [permissions.AllowAny]
+    permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request, pk):
         location = get_object_or_404(CampusLocation, pk=pk)

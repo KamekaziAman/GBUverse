@@ -16,9 +16,10 @@ Inspired by modern, minimalistic campus platforms with a three-column layout, re
 - **API Client:** Axios (configured with auto Bearer token injection)
 
 ### Backend
-- **Framework:** Python 3.14 + Django 6.1
+- **Framework:** Python 3.14 + Django 5.2.17
 - **API Architecture:** Django REST Framework (DRF)
-- **Authentication:** Custom University User model + JWT Bearer token authentication
+- **Authentication:** Custom University User model + JWT Bearer token authentication + Keyed-HMAC OTP verification
+- **Email Delivery:** Brevo SMTP (STARTTLS port 587) via centralized Nodemailer service (`backend/email_service/`)
 - **Database:** PostgreSQL supported via `dj-database-url` (defaults to zero-config SQLite for instant local dev)
 - **CORS:** `django-cors-headers`
 
@@ -48,9 +49,12 @@ The platform is structured into 12 modular domain apps:
 
 ## 💻 Running Locally
 
-### 1. Backend (Django)
+### 1. Backend (Django) & Email Service (Nodemailer)
 ```bash
-cd backend
+cd backend/email_service
+npm install
+cd ..
+cp .env.example .env   # Fill in SMTP_USER, SMTP_PASS, EMAIL_FROM, and OTP_SECRET
 python3 manage.py migrate
 python3 seed_data.py   # Populates demo data matching screenshot
 python3 manage.py runserver 127.0.0.1:8000

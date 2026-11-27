@@ -1,31 +1,81 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { Link } from 'react-router-dom';
 import Header from '../components/layout/Header';
 import LeftSidebar from '../components/layout/LeftSidebar';
-import MobileNav from '../components/layout/MobileNav';
 import { 
-  ShoppingBag, Plus, Search, Tag, MapPin, CheckCircle2, 
-  MessageCircle, Phone, X, ShieldCheck, Check 
+  Plus, Search, CheckCircle2, ImagePlus, Loader2,
+  X, ShieldCheck, Check 
 } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
 import Card from '../components/marketplace/Card';
+import { PageReveal, StaggerCard } from '../components/common/MotionPrimitives';
+
+const ALLOWED_IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/gif']);
+
+const prepareListingImage = (file) =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Could not read selected image.'));
+    reader.onload = (event) => {
+      const rawDataUrl = event.target?.result;
+      if (typeof rawDataUrl !== 'string') {
+        reject(new Error('Invalid image file.'));
+        return;
+      }
+      if (ALLOWED_IMAGE_MIMES.has(file.type.toLowerCase()) && file.size <= 900 * 1024) {
+        resolve(rawDataUrl);
+        return;
+      }
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 1200;
+        const scale = Math.min(1, maxDim / img.width, maxDim / img.height);
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(rawDataUrl);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', 0.86));
+      };
+      img.onerror = () => reject(new Error('Unsupported or corrupted image file.'));
+      img.src = rawDataUrl;
+    };
+    reader.readAsDataURL(file);
+  });
+
+const EMPTY_LISTING = {
+  title: '',
+  category: 'cycles',
+  price: '',
+  condition: 'good',
+  description: '',
+  location_on_campus: 'Sant Kabir Hostel',
+  images: [],
+};
 
 export default function MarketplacePage() {
+  const { user } = useAuth();
   const [items, setItems] = useState([]);
   const [category, setCategory] = useState('all');
   const [search, setSearch] = useState('');
   const [selectedItem, setSelectedItem] = useState(null);
   const [contactSuccess, setContactSuccess] = useState(false);
+  const [contactMessage, setContactMessage] = useState('');
+  const [contactSending, setContactSending] = useState(false);
+  const [contactError, setContactError] = useState('');
+  const [sentConvId, setSentConvId] = useState(null);
   const [createModalOpen, setCreateModalOpen] = useState(false);
+  const [imageLoading, setImageLoading] = useState(false);
+  const [createSubmitting, setCreateSubmitting] = useState(false);
+  const [createError, setCreateError] = useState('');
+  const imageInputRef = useRef(null);
 
-  const [newItem, setNewItem] = useState({
-    title: '',
-    category: 'cycles',
-    price: '',
-    condition: 'good',
-    description: '',
-    location_on_campus: 'Sant Kabir Hostel',
-    images: ['https://images.unsplash.com/photo-1485965120184-e220f721d03e?w=800&auto=format&fit=crop&q=80'],
-  });
+  const [newItem, setNewItem] = useState(EMPTY_LISTING);
 
   const categories = [
     { id: 'all', label: 'All Items' },
@@ -107,25 +157,78 @@ export default function MarketplacePage() {
     fetchItems();
   }, [category, search]);
 
+  const handleListingImageSelect = async (e) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (!files.length) return;
+
+    const remaining = 5 - newItem.images.length;
+    if (remaining <= 0) {
+      setCreateError('You can upload up to 5 photos per listing.');
+      return;
+    }
+
+    const toProcess = files.slice(0, remaining);
+    setCreateError('');
+    setImageLoading(true);
+    try {
+      const dataUrls = [];
+      for (const file of toProcess) {
+        if (!file.type.startsWith('image/')) {
+          throw new Error('Please select valid image files (JPG, PNG, WebP).');
+        }
+        if (file.size > 10 * 1024 * 1024) {
+          throw new Error('Each image must be under 10MB.');
+        }
+        dataUrls.push(await prepareListingImage(file));
+      }
+      setNewItem((prev) => ({
+        ...prev,
+        images: [...prev.images, ...dataUrls].slice(0, 5),
+      }));
+    } catch (err) {
+      setCreateError(err?.message || 'Could not process image.');
+    } finally {
+      setImageLoading(false);
+    }
+  };
+
+  const handleRemoveListingImage = (idx) => {
+    setNewItem((prev) => ({
+      ...prev,
+      images: prev.images.filter((_, i) => i !== idx),
+    }));
+  };
+
   const handleCreateSubmit = async (e) => {
     e.preventDefault();
     if (!newItem.title.trim() || !newItem.price) return;
+    if (newItem.images.length === 0) {
+      setCreateError('Please add at least one photo of your item.');
+      return;
+    }
 
+    setCreateSubmitting(true);
+    setCreateError('');
     try {
-      const res = await api.post('/marketplace/', newItem);
-      setItems([res.data, ...items]);
+      const res = await api.post('/marketplace/', {
+        ...newItem,
+        description: newItem.description.trim() || `${newItem.title.trim()} available at ${newItem.location_on_campus}.`,
+      });
+      setItems((prev) => [res.data, ...prev]);
+      setNewItem(EMPTY_LISTING);
       setCreateModalOpen(false);
     } catch (err) {
-      const mockItem = {
-        id: Date.now(),
-        ...newItem,
-        seller_name: 'Jane Cooper',
-        seller_department: 'CSE',
-        seller_year: '3rd Year',
-        seller_avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-      };
-      setItems([mockItem, ...items]);
-      setCreateModalOpen(false);
+      const data = err?.response?.data;
+      const msg =
+        data?.images?.[0] ||
+        data?.price?.[0] ||
+        data?.description?.[0] ||
+        data?.error ||
+        'Could not post listing. Please check your inputs.';
+      setCreateError(msg);
+    } finally {
+      setCreateSubmitting(false);
     }
   };
 
@@ -151,7 +254,7 @@ export default function MarketplacePage() {
             <LeftSidebar />
           </div>
 
-          <div className="col-span-1 md:col-span-8 lg:col-span-9 space-y-5">
+          <PageReveal className="col-span-1 md:col-span-8 lg:col-span-9 space-y-5">
             
             {/* Header */}
             <div className="bg-white rounded-2xl p-6 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.02)] flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
@@ -168,7 +271,10 @@ export default function MarketplacePage() {
               </div>
 
               <button
-                onClick={() => setCreateModalOpen(true)}
+                onClick={() => {
+                  setCreateError('');
+                  setCreateModalOpen(true);
+                }}
                 className="px-4 py-2 rounded-xl bg-[#ee6963] hover:bg-[#db4d46] text-white text-xs font-bold shadow-sm transition-all flex items-center gap-1.5 cursor-pointer"
               >
                 <Plus className="w-4 h-4" /> Sell an Item
@@ -203,24 +309,29 @@ export default function MarketplacePage() {
 
             {/* Items Grid using the Card component */}
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-6 justify-items-center py-2">
-              {items.map((item) => (
-                <Card
-                  key={item.id}
-                  item={item}
-                  onContact={(selected) => {
-                    setSelectedItem(selected);
-                    setContactSuccess(false);
-                  }}
-                />
+              {items.map((item, idx) => (
+                <StaggerCard key={item.id} index={idx} className="w-full">
+                  <Card
+                    item={item}
+                    onContact={(selected) => {
+                      setSelectedItem(selected);
+                      setContactSuccess(false);
+                      setContactError('');
+                      setSentConvId(null);
+                      setContactMessage(
+                        `Hi ${selected.seller_name}, is this ${selected.title} still available? Can we meet at ${selected.location_on_campus}?`
+                      );
+                    }}
+                  />
+                </StaggerCard>
               ))}
             </div>
 
-          </div>
+          </PageReveal>
 
         </div>
       </main>
 
-      <MobileNav />
 
       {/* Contact Seller Modal */}
       {selectedItem && (
@@ -245,10 +356,24 @@ export default function MarketplacePage() {
               </div>
             </div>
 
-            {contactSuccess ? (
-              <div className="p-3 bg-emerald-50 text-emerald-700 text-xs font-semibold rounded-xl flex items-center gap-2">
-                <Check className="w-4 h-4 text-emerald-600" />
-                <span>Message sent! Check your GBUverse Messages tab for their response.</span>
+            {selectedItem.seller_username === user?.username ? (
+              <div className="p-3 bg-slate-50 text-slate-600 text-xs font-medium rounded-xl">
+                This is your own marketplace listing.
+              </div>
+            ) : contactSuccess ? (
+              <div className="space-y-3">
+                <div className="p-3 bg-emerald-50 text-emerald-700 text-xs font-semibold rounded-xl flex items-center gap-2">
+                  <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span>Message sent to {selectedItem.seller_name}!</span>
+                </div>
+                {sentConvId && (
+                  <Link
+                    to={`/messages?c=${sentConvId}`}
+                    className="w-full py-2.5 rounded-xl bg-[#ee6963] hover:bg-[#db4d46] text-white text-xs font-bold flex items-center justify-center shadow-sm"
+                  >
+                    Open Conversation in Messages
+                  </Link>
+                )}
               </div>
             ) : (
               <div className="space-y-3">
@@ -257,14 +382,39 @@ export default function MarketplacePage() {
                 </p>
                 <textarea
                   rows="3"
-                  defaultValue={`Hi ${selectedItem.seller_name}, is this ${selectedItem.title} still available? Can we meet at ${selectedItem.location_on_campus}?`}
-                  className="w-full p-3 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-indigo-500 resize-none"
+                  value={contactMessage}
+                  onChange={(e) => setContactMessage(e.target.value)}
+                  className="w-full p-3 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-[#ee6963] resize-none"
                 />
+                {contactError && <p className="text-xs text-rose-600">{contactError}</p>}
                 <button
-                  onClick={() => setContactSuccess(true)}
-                  className="w-full py-2.5 rounded-xl bg-[#ee6963] hover:bg-[#db4d46] text-white text-xs font-bold shadow-md transition-all cursor-pointer"
+                  type="button"
+                  disabled={contactSending || !contactMessage.trim()}
+                  onClick={async () => {
+                    setContactSending(true);
+                    setContactError('');
+                    try {
+                      const payload = selectedItem.seller_username
+                        ? { username: selectedItem.seller_username }
+                        : { user_id: selectedItem.seller };
+                      const convRes = await api.post('/messaging/conversations/direct/', payload);
+                      const cid = convRes.data?.conversation?.id;
+                      if (cid) {
+                        await api.post(`/messaging/conversations/${cid}/messages/`, {
+                          content: contactMessage.trim(),
+                        });
+                        setSentConvId(cid);
+                        setContactSuccess(true);
+                      }
+                    } catch (err) {
+                      setContactError(err?.response?.data?.error || 'Could not send message to seller.');
+                    } finally {
+                      setContactSending(false);
+                    }
+                  }}
+                  className="w-full py-2.5 rounded-xl bg-[#ee6963] hover:bg-[#db4d46] disabled:opacity-50 text-white text-xs font-bold shadow-md transition-all cursor-pointer"
                 >
-                  Send Campus Message
+                  {contactSending ? 'Sending...' : 'Send Campus Message'}
                 </button>
               </div>
             )}
@@ -274,16 +424,100 @@ export default function MarketplacePage() {
 
       {/* Post an Item Modal */}
       {createModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
-          <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-100 p-6 space-y-4">
+        <div
+          onClick={() => !createSubmitting && setCreateModalOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-100 p-5 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto"
+          >
             <div className="flex justify-between items-center">
               <h3 className="text-base font-bold text-slate-900">List an Item on Campus Marketplace</h3>
-              <button onClick={() => setCreateModalOpen(false)} className="text-slate-400 hover:text-slate-600">
+              <button
+                type="button"
+                onClick={() => !createSubmitting && setCreateModalOpen(false)}
+                className="text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <form onSubmit={handleCreateSubmit} className="space-y-3">
+              {/* Item Photos Upload */}
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                    Item Photos ({newItem.images.length}/5)
+                  </label>
+                  <span className="text-[10px] text-slate-400">Required</span>
+                </div>
+                <input
+                  ref={imageInputRef}
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  onChange={handleListingImageSelect}
+                  className="hidden"
+                />
+
+                {newItem.images.length === 0 ? (
+                  <button
+                    type="button"
+                    disabled={imageLoading || createSubmitting}
+                    onClick={() => imageInputRef.current?.click()}
+                    className="w-full h-28 rounded-2xl border-2 border-dashed border-slate-200 hover:border-[#ee6963] bg-slate-50/70 hover:bg-rose-50/30 transition-colors flex flex-col items-center justify-center gap-1.5 text-slate-500 hover:text-[#ee6963] cursor-pointer disabled:opacity-50"
+                  >
+                    {imageLoading ? (
+                      <Loader2 className="w-5 h-5 animate-spin text-[#ee6963]" />
+                    ) : (
+                      <ImagePlus className="w-6 h-6" />
+                    )}
+                    <span className="text-xs font-semibold">
+                      {imageLoading ? 'Processing photo...' : 'Upload Item Photos'}
+                    </span>
+                    <span className="text-[10px] text-slate-400">JPG, PNG, WebP (up to 5 photos)</span>
+                  </button>
+                ) : (
+                  <div className="grid grid-cols-4 gap-2">
+                    {newItem.images.map((imgSrc, idx) => (
+                      <div key={idx} className="relative aspect-square rounded-xl overflow-hidden border border-slate-200 bg-slate-100 group">
+                        <img src={imgSrc} alt={`Item ${idx + 1}`} className="w-full h-full object-cover" />
+                        {idx === 0 && (
+                          <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-black/70 text-white text-[9px] font-bold">
+                            Cover
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveListingImage(idx)}
+                          className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/70 hover:bg-rose-600 text-white flex items-center justify-center cursor-pointer transition-colors"
+                          title="Remove photo"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
+                    ))}
+                    {newItem.images.length < 5 && (
+                      <button
+                        type="button"
+                        disabled={imageLoading || createSubmitting}
+                        onClick={() => imageInputRef.current?.click()}
+                        className="aspect-square rounded-xl border-2 border-dashed border-slate-200 hover:border-[#ee6963] bg-slate-50/70 flex flex-col items-center justify-center gap-1 text-slate-400 hover:text-[#ee6963] cursor-pointer transition-colors disabled:opacity-50"
+                        title="Add more photos"
+                      >
+                        {imageLoading ? (
+                          <Loader2 className="w-4 h-4 animate-spin text-[#ee6963]" />
+                        ) : (
+                          <Plus className="w-4 h-4" />
+                        )}
+                        <span className="text-[10px] font-semibold">Add</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+
               <div>
                 <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">Item Title</label>
                 <input
@@ -316,6 +550,7 @@ export default function MarketplacePage() {
                   <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">Price (₹ INR)</label>
                   <input
                     type="number"
+                    min="0"
                     required
                     value={newItem.price}
                     onChange={(e) => setNewItem({ ...newItem, price: e.target.value })}
@@ -362,19 +597,28 @@ export default function MarketplacePage() {
                 />
               </div>
 
+              {createError && (
+                <p className="text-xs text-rose-600 font-medium bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+                  {createError}
+                </p>
+              )}
+
               <div className="pt-2 flex justify-end gap-2">
                 <button
                   type="button"
+                  disabled={createSubmitting}
                   onClick={() => setCreateModalOpen(false)}
-                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl"
+                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer disabled:opacity-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 text-xs font-bold text-white bg-[#ee6963] hover:bg-[#db4d46] rounded-xl shadow-sm cursor-pointer transition-colors"
+                  disabled={createSubmitting || imageLoading}
+                  className="px-5 py-2 text-xs font-bold text-white bg-[#ee6963] hover:bg-[#db4d46] rounded-xl shadow-sm inline-flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
                 >
-                  Post Listing
+                  {createSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  {createSubmitting ? 'Posting...' : 'Post Listing'}
                 </button>
               </div>
             </form>

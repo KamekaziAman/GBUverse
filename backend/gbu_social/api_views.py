@@ -5,13 +5,11 @@ from accounts.models import User
 from profiles.models import Profile
 from posts.models import Post
 from communities.models import Community
-from clubs.models import Club
 from events.models import Event
 from notices.models import Notice
 from library.models import AcademicResource
 from posts.serializers import PostSerializer
 from communities.serializers import CommunitySerializer
-from clubs.serializers import ClubSerializer
 from events.serializers import EventSerializer
 from notices.serializers import NoticeSerializer
 from library.serializers import AcademicResourceSerializer
@@ -19,9 +17,9 @@ from profiles.serializers import ProfileDetailSerializer
 
 class GlobalSearchView(views.APIView):
     """
-    Search across People, Posts, Communities, Clubs, Events, Notices, and Library Resources.
+    Search across People, Posts, Communities, Events, Notices, and Library Resources.
     """
-    permission_classes = [permissions.AllowAny]
+    permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
         query = request.query_params.get('q', '').strip()
@@ -31,7 +29,6 @@ class GlobalSearchView(views.APIView):
                 'people': [],
                 'posts': [],
                 'communities': [],
-                'clubs': [],
                 'events': [],
                 'notices': [],
                 'library': [],
@@ -58,14 +55,6 @@ class GlobalSearchView(views.APIView):
             Q(description__icontains=query)
         )[:5]
 
-        # Clubs search
-        clubs = Club.objects.filter(
-            Q(name__icontains=query) |
-            Q(code__icontains=query) |
-            Q(tagline__icontains=query) |
-            Q(about__icontains=query)
-        )[:5]
-
         # Events search
         events = Event.objects.filter(
             Q(title__icontains=query) |
@@ -90,7 +79,7 @@ class GlobalSearchView(views.APIView):
 
         total = (
             profiles.count() + posts.count() + communities.count() + 
-            clubs.count() + events.count() + notices.count() + resources.count()
+            events.count() + notices.count() + resources.count()
         )
 
         return Response({
@@ -98,7 +87,6 @@ class GlobalSearchView(views.APIView):
             'people': ProfileDetailSerializer(profiles, many=True, context={'request': request}).data,
             'posts': PostSerializer(posts, many=True, context={'request': request}).data,
             'communities': CommunitySerializer(communities, many=True, context={'request': request}).data,
-            'clubs': ClubSerializer(clubs, many=True).data,
             'events': EventSerializer(events, many=True, context={'request': request}).data,
             'notices': NoticeSerializer(notices, many=True).data,
             'library': AcademicResourceSerializer(resources, many=True, context={'request': request}).data,
@@ -110,12 +98,10 @@ class AIRecommendationsView(views.APIView):
     AI-driven recommendation engine structure.
     Computes affinity scores using department, academic year, and interests.
     """
-    permission_classes = [permissions.AllowAny]
+    permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
-        user = request.user if request.user.is_authenticated else (
-            User.objects.filter(email='jane.cooper@student.gbu.ac.in').first() or User.objects.first()
-        )
+        user = request.user
         
         user_dept = 'Computer Science & Engineering'
         user_year = '3rd Year'

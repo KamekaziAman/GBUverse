@@ -5,9 +5,11 @@ class ContentReport(models.Model):
     REPORT_TYPES = [
         ('post', 'Post'),
         ('comment', 'Comment'),
+        ('community', 'Community'),
         ('user', 'User Profile'),
         ('resource', 'Library Resource'),
         ('marketplace', 'Marketplace Item'),
+        ('message', 'Chat Message'),
     ]
 
     REASON_CHOICES = [

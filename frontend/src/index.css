@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
   --color-primary: #ee6963;
   --color-primary-hover: #db4d46;
@@ -32,6 +34,16 @@
     color: #1e293b;
     overflow-x: hidden;
   }
+
+  html.dark * {
+    border-color: #1f1f24;
+  }
+
+  html.dark body {
+    background-color: #000000 !important;
+    background-image: none !important;
+    color: #f4f4f5 !important;
+  }
 }
 
 /* Custom subtle scrollbars */
@@ -50,6 +62,13 @@
   background: #94a3b8;
 }
 
+html.dark ::-webkit-scrollbar-thumb {
+  background: #27272a;
+}
+html.dark ::-webkit-scrollbar-thumb:hover {
+  background: #3f3f46;
+}
+
 /* Sidebar sleek independent scrolling */
 .sidebar-scroll {
   overflow-y: auto;
@@ -62,6 +81,10 @@
 
 .sidebar-scroll:hover {
   scrollbar-color: #cbd5e1 transparent;
+}
+
+html.dark .sidebar-scroll:hover {
+  scrollbar-color: #27272a transparent;
 }
 
 .sidebar-scroll::-webkit-scrollbar {
@@ -85,6 +108,10 @@
   background: #94a3b8;
 }
 
+html.dark .sidebar-scroll:hover::-webkit-scrollbar-thumb {
+  background: #27272a;
+}
+
 /* Glass & Card styles matching screenshot */
 .campus-card {
   background: #ffffff;
@@ -106,4 +133,281 @@
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+/* Smooth GPU-accelerated skeleton shimmer */
+@keyframes gbu-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.skeleton-shimmer {
+  position: relative;
+  overflow: hidden;
+  background-color: #f1f5f9;
+}
+
+.skeleton-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.65) 50%,
+    transparent 100%
+  );
+  animation: gbu-shimmer 1.35s infinite ease-in-out;
+}
+
+html.dark .skeleton-shimmer {
+  background-color: #141418;
+}
+
+html.dark .skeleton-shimmer::after {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.06) 50%,
+    transparent 100%
+  );
+}
+
+/* Respect user's reduced-motion preference */
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-shimmer::after {
+    animation: none;
+  }
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ==========================================================================
+   AMOLED Pure Black Dark Theme (Global Surface, Border & Contrast Mapping)
+   ========================================================================== */
+html.dark .campus-card,
+html.dark .bg-white,
+html.dark .bg-white\/95,
+html.dark .bg-white\/90,
+html.dark .bg-white\/80 {
+  background-color: #0a0a0c !important;
+}
+
+html.dark .bg-\[\#f8fafc\],
+html.dark .bg-slate-50,
+html.dark .bg-slate-50\/95,
+html.dark .bg-slate-50\/90,
+html.dark .bg-slate-50\/80,
+html.dark .bg-slate-50\/70,
+html.dark .bg-slate-50\/60,
+html.dark .bg-slate-50\/50,
+html.dark .bg-slate-50\/40,
+html.dark .bg-slate-50\/30 {
+  background-color: #050507 !important;
+}
+
+html.dark .bg-slate-100,
+html.dark .bg-slate-100\/90,
+html.dark .bg-slate-100\/80,
+html.dark .bg-slate-100\/70,
+html.dark .bg-slate-100\/60,
+html.dark .bg-slate-200\/60,
+html.dark .bg-slate-200 {
+  background-color: #141418 !important;
+}
+
+html.dark .bg-slate-300 {
+  background-color: #27272a !important;
+}
+
+html.dark .hover\:bg-white\/90:hover,
+html.dark .hover\:bg-slate-50:hover,
+html.dark .hover\:bg-slate-50\/80:hover,
+html.dark .hover\:bg-slate-50\/70:hover,
+html.dark .hover\:bg-slate-50\/50:hover,
+html.dark .hover\:bg-slate-100:hover,
+html.dark .hover\:bg-slate-100\/70:hover,
+html.dark .hover\:bg-slate-100\/60:hover,
+html.dark .hover\:bg-slate-200:hover,
+html.dark .hover\:bg-slate-200\/70:hover {
+  background-color: #1a1a20 !important;
+}
+
+html.dark .focus\:bg-white:focus {
+  background-color: #0d0d11 !important;
+}
+
+/* Soft tinted surfaces in AMOLED */
+html.dark .bg-rose-50,
+html.dark .bg-rose-50\/90,
+html.dark .bg-rose-50\/80,
+html.dark .bg-rose-50\/70,
+html.dark .bg-rose-50\/40,
+html.dark .bg-indigo-50,
+html.dark .bg-indigo-50\/90,
+html.dark .bg-indigo-50\/60,
+html.dark .bg-indigo-50\/30 {
+  background-color: rgba(238, 105, 99, 0.14) !important;
+}
+
+html.dark .hover\:bg-rose-50:hover,
+html.dark .hover\:bg-rose-50\/70:hover,
+html.dark .hover\:bg-rose-100:hover,
+html.dark .hover\:bg-indigo-100:hover {
+  background-color: rgba(238, 105, 99, 0.22) !important;
+}
+
+html.dark .bg-amber-50,
+html.dark .bg-amber-50\/90,
+html.dark .bg-amber-50\/70,
+html.dark .bg-amber-50\/60,
+html.dark .bg-amber-50\/30 {
+  background-color: rgba(245, 158, 11, 0.14) !important;
+}
+
+html.dark .bg-emerald-50,
+html.dark .bg-emerald-50\/90,
+html.dark .bg-emerald-50\/70,
+html.dark .bg-emerald-50\/50 {
+  background-color: rgba(16, 185, 129, 0.14) !important;
+}
+
+html.dark .bg-blue-50,
+html.dark .bg-blue-50\/70,
+html.dark .bg-blue-50\/50,
+html.dark .bg-sky-50\/90 {
+  background-color: rgba(56, 189, 248, 0.14) !important;
+}
+
+html.dark .bg-violet-50\/90 {
+  background-color: rgba(139, 92, 246, 0.15) !important;
+}
+
+html.dark .bg-teal-50\/90 {
+  background-color: rgba(20, 184, 166, 0.14) !important;
+}
+
+html.dark .bg-rose-100 { background-color: rgba(238, 105, 99, 0.24) !important; }
+html.dark .bg-sky-100 { background-color: rgba(56, 189, 248, 0.22) !important; }
+html.dark .bg-emerald-100 { background-color: rgba(16, 185, 129, 0.22) !important; }
+html.dark .bg-violet-100 { background-color: rgba(139, 92, 246, 0.24) !important; }
+html.dark .bg-amber-100 { background-color: rgba(245, 158, 11, 0.22) !important; }
+html.dark .bg-teal-100 { background-color: rgba(20, 184, 166, 0.22) !important; }
+html.dark .bg-indigo-100 { background-color: rgba(99, 102, 241, 0.24) !important; }
+
+html.dark .text-sky-700 { color: #7dd3fc !important; }
+html.dark .text-violet-700 { color: #c4b5fd !important; }
+html.dark .text-teal-700 { color: #5eead4 !important; }
+html.dark .text-indigo-700 { color: #a5b4fc !important; }
+html.dark .text-amber-800 { color: #fcd34d !important; }
+
+/* Borders, dividers, rings */
+html.dark .border-slate-50,
+html.dark .border-slate-100,
+html.dark .border-slate-100\/70,
+html.dark .border-slate-200,
+html.dark .border-slate-200\/80,
+html.dark .border-slate-200\/70,
+html.dark .border-slate-200\/60 {
+  border-color: #1f1f24 !important;
+}
+
+html.dark .border-rose-100,
+html.dark .border-rose-200 {
+  border-color: rgba(238, 105, 99, 0.32) !important;
+}
+
+html.dark .border-amber-100\/80,
+html.dark .border-amber-200\/60,
+html.dark .border-amber-200\/80 {
+  border-color: rgba(245, 158, 11, 0.3) !important;
+}
+
+html.dark .border-emerald-200 {
+  border-color: rgba(16, 185, 129, 0.3) !important;
+}
+
+html.dark .divide-slate-50 > :not(:last-child),
+html.dark .divide-slate-100 > :not(:last-child),
+html.dark .divide-slate-100\/70 > :not(:last-child),
+html.dark .divide-slate-100\/60 > :not(:last-child) {
+  border-color: #1a1a20 !important;
+}
+
+html.dark .ring-white {
+  --tw-ring-color: #0a0a0c !important;
+}
+
+html.dark .ring-slate-50,
+html.dark .ring-slate-100,
+html.dark .ring-slate-200,
+html.dark .ring-slate-200\/70 {
+  --tw-ring-color: #27272a !important;
+}
+
+/* High-contrast typography on AMOLED black */
+html.dark .text-slate-900 {
+  color: #f4f4f5 !important;
+}
+html.dark .text-slate-800 {
+  color: #e4e4e7 !important;
+}
+html.dark .text-slate-700 {
+  color: #d4d4d8 !important;
+}
+html.dark .text-slate-600 {
+  color: #a1a1aa !important;
+}
+html.dark .text-slate-500 {
+  color: #8f8f99 !important;
+}
+html.dark .text-slate-400 {
+  color: #71717a !important;
+}
+
+html.dark .hover\:text-slate-900:hover,
+html.dark .hover\:text-slate-800:hover,
+html.dark .hover\:text-slate-700:hover,
+html.dark .hover\:text-slate-600:hover {
+  color: #ffffff !important;
+}
+
+html.dark .text-amber-700 {
+  color: #fcd34d !important;
+}
+html.dark .text-emerald-700 {
+  color: #6ee7b7 !important;
+}
+html.dark .text-rose-700 {
+  color: #fda4af !important;
+}
+html.dark .text-blue-700 {
+  color: #93c5fd !important;
+}
+
+/* Preserve white text on coral/solid buttons & active pills */
+html.dark .bg-\[\#ee6963\],
+html.dark .bg-\[\#ee6963\] *,
+html.dark .bg-emerald-600,
+html.dark .bg-indigo-600 {
+  color: #ffffff;
+}
+
+html.dark input,
+html.dark textarea,
+html.dark select {
+  color: #f4f4f5;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #71717a !important;
 }

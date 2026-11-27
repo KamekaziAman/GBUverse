@@ -1,0 +1,13 @@
+{
+  "name": "gbuverse-email-service",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Centralized Brevo SMTP + Nodemailer service for GBUverse OTP authentication emails",
+  "scripts": {
+    "test": "node --test mailer.test.js"
+  },
+  "dependencies": {
+    "nodemailer": "^10.6.1"
+  }
+}

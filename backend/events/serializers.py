@@ -9,7 +9,7 @@ class EventSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'title', 'slug', 'category', 'short_desc', 'description',
             'banner_image', 'date_badge', 'start_date', 'end_date', 'location',
-            'organizer', 'organizer_club', 'max_spots', 'attendees_count',
+            'organizer', 'max_spots', 'attendees_count',
             'registration_open', 'is_featured_campus', 'tags', 'is_registered', 'created_at'
         ]
 

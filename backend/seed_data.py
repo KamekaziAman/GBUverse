@@ -9,13 +9,13 @@ from django.contrib.auth import get_user_model
 from profiles.models import Profile, Follow
 from posts.models import Post, PostComment, PostLike, SavedPost
 from communities.models import Community, CommunityMember
-from clubs.models import Club, ClubProject, ClubAnnouncement
 from events.models import Event, EventRegistration
 from notices.models import Notice
 from library.models import AcademicResource, ResourceBookmark
 from marketplace.models import MarketplaceItem
 from campus.models import CampusLocation
 from notifications.models import Notification
+from messaging.models import Conversation, ConversationParticipant, Message, MessageReaction, UserPresence
 
 User = get_user_model()
 
@@ -24,26 +24,26 @@ def seed_database():
     # Optional wipe
     User.objects.all().delete()
     Community.objects.all().delete()
-    Club.objects.all().delete()
     Event.objects.all().delete()
     Notice.objects.all().delete()
     AcademicResource.objects.all().delete()
     MarketplaceItem.objects.all().delete()
     CampusLocation.objects.all().delete()
     Notification.objects.all().delete()
+    Conversation.objects.all().delete()
 
     print("Creating core personas & users...")
     
     # 0. Superuser Admin
     admin_user = User.objects.create_user(
         username='admin',
-        email='admin@gbu.ac.in',
+        email='235ucd010@gbu.ac.in',
         role='admin',
         is_staff=True,
         is_superuser=True,
         is_email_verified=True,
     )
-    admin_user.set_password('admin123')
+    admin_user.set_password('kazi2004')
     admin_user.save()
 
     Profile.objects.create(
@@ -57,6 +57,7 @@ def seed_database():
         avatar='https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=300&auto=format&fit=crop&q=80',
         bio='Official GBUverse System Administrator & Moderation Cell',
         is_verified=True,
+        is_onboarded=True,
     )
 
     # 1. Primary User (Matches Screenshot Jane Cooper)
@@ -93,6 +94,7 @@ def seed_database():
         followers_count=298400,
         following_count=2070000,
         is_verified=True,
+        is_onboarded=True,
     )
 
     # 2. Riya Sharma (Post Author from screenshot)
@@ -123,6 +125,7 @@ def seed_database():
         followers_count=4320,
         following_count=320,
         is_verified=True,
+        is_onboarded=True,
     )
 
     # 3. Amit Singh (People you may know - ECE 2nd Year)
@@ -153,6 +156,7 @@ def seed_database():
         followers_count=1240,
         following_count=410,
         is_verified=True,
+        is_onboarded=True,
     )
 
     # 4. Kritika Verma (People you may know - B.Tech 3rd Year)
@@ -183,6 +187,7 @@ def seed_database():
         followers_count=3890,
         following_count=480,
         is_verified=True,
+        is_onboarded=True,
     )
 
     # 5. Aditya Kumar (People you may know - CSE 2nd Year)
@@ -213,6 +218,7 @@ def seed_database():
         followers_count=980,
         following_count=310,
         is_verified=True,
+        is_onboarded=True,
     )
 
     # 6. Faculty Persona: Dr. R.K. Sharma
@@ -247,6 +253,7 @@ def seed_database():
         followers_count=18200,
         following_count=120,
         is_verified=True,
+        is_onboarded=True,
     )
 
     # 7. Pritesh Mishra (Senior Assistant & Volunteer Coordinator)
@@ -274,6 +281,7 @@ def seed_database():
         followers_count=2450,
         following_count=180,
         is_verified=True,
+        is_onboarded=True,
     )
 
     # Follow relationships
@@ -353,94 +361,6 @@ def seed_database():
     CommunityMember.objects.create(community=c_placement, user=jane, role='member')
     CommunityMember.objects.create(community=c_gaming, user=jane, role='member')
 
-    print("Creating official campus clubs...")
-    club_ieee = Club.objects.create(
-        name='IEEE GBU Student Branch',
-        code='IEEE-GBU',
-        tagline='Advancing Technology for Humanity • GBU Chapter',
-        category='technical',
-        logo='https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=200&auto=format&fit=crop&q=80',
-        banner='https://images.unsplash.com/photo-1518770660439-4636190af475?w=1200&auto=format&fit=crop&q=80',
-        about='The IEEE Gautam Buddha University Student Branch is one of the premier technical chapters promoting engineering innovation, research conferences, IoT projects, and international paper presentations.',
-        faculty_coordinator='Dr. R.K. Sharma',
-        faculty_designation='Professor & Dean, SOICT',
-        student_head='Jane Cooper',
-        student_deputy='Amit Singh',
-        is_recruiting=True,
-        recruitment_info='Recruiting for Web, Machine Learning, Robotics, and Public Relations wings.',
-        recruitment_deadline='OCT 20, 2026',
-        members_count=240,
-        established_year=2012,
-        is_official=True,
-    )
-    ClubProject.objects.create(
-        club=club_ieee,
-        title='Smart Campus Air & Noise Quality Mesh',
-        description='Deployed wireless LoRaWAN environmental sensors across academic blocks and hostels providing real-time pollution metrics.',
-        tags=['IoT', 'LoRaWAN', 'Python', 'Hardware']
-    )
-    ClubAnnouncement.objects.create(
-        club=club_ieee,
-        title='Registrations Open: IEEE Paper Presentation 2026',
-        content='Students can submit abstract drafts for the upcoming North India student convention by October 25.'
-    )
-
-    club_gcc = Club.objects.create(
-        name='GBU Coding Club (GCC)',
-        code='GCC',
-        tagline='Code. Build. Ship. Repeat.',
-        category='technical',
-        logo='https://images.unsplash.com/photo-1555066931-4365d14bab8c?w=200&auto=format&fit=crop&q=80',
-        banner='https://images.unsplash.com/photo-1526374965328-7f61d4dc18c5?w=1200&auto=format&fit=crop&q=80',
-        about='GBU Coding Club fosters competitive coding culture, open-source development, and annual hackathons. Organizer of GBU Hackathon 2026.',
-        faculty_coordinator='Dr. Pradeep Tomar',
-        faculty_designation='Head of Department, CSE',
-        student_head='Kritika Verma',
-        student_deputy='Aditya Kumar',
-        is_recruiting=True,
-        recruitment_info='Applications open for CP Problem Setters and Frontend Developers.',
-        recruitment_deadline='OCT 22, 2026',
-        members_count=310,
-        established_year=2014,
-        is_official=True,
-    )
-
-    club_tarang = Club.objects.create(
-        name='Tarang - The Music & Band Society',
-        code='TARANG',
-        tagline='Rhythms of Gautam Buddha University',
-        category='cultural',
-        logo='https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=200&auto=format&fit=crop&q=80',
-        banner='https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=1200&auto=format&fit=crop&q=80',
-        about='The official university musical band and cultural society. Regular acoustic evenings at Dhyan Kendra and Euphoria mainstage performers.',
-        faculty_coordinator='Dr. Indu Uprety',
-        faculty_designation='Associate Professor, Humanities',
-        student_head='Rohan Kapoor',
-        is_recruiting=False,
-        members_count=95,
-        established_year=2011,
-        is_official=True,
-    )
-
-    club_drishti = Club.objects.create(
-        name='Drishti - Photography & Film Club',
-        code='DRISHTI',
-        tagline='Capturing Gautam Buddha University in Every Frame',
-        category='cultural',
-        logo='https://images.unsplash.com/photo-1516035069371-29a1b244cc32?w=200&auto=format&fit=crop&q=80',
-        banner='https://images.unsplash.com/photo-1542038784456-1ea8e935640e?w=1200&auto=format&fit=crop&q=80',
-        about='Documenting campus life, cultural celebrations, architectural walks, and producing official festival video trailers.',
-        faculty_coordinator='Dr. Manmohan Singh',
-        faculty_designation='Assistant Professor, Mass Communication',
-        student_head='Riya Sharma',
-        is_recruiting=True,
-        recruitment_info='Seeking photographers, drone pilots, and video editors.',
-        recruitment_deadline='OCT 28, 2026',
-        members_count=85,
-        established_year=2013,
-        is_official=True,
-    )
-
     print("Creating campus events (Matches Screenshot)...")
     now = datetime.now(timezone.utc)
 
@@ -457,7 +377,6 @@ def seed_database():
         end_date=now + timedelta(days=6),
         location='Academic Block',
         organizer='GBU Coding Club & IEEE',
-        organizer_club=club_gcc,
         max_spots=500,
         attendees_count=418,
         registration_open=True,
@@ -478,7 +397,6 @@ def seed_database():
         end_date=now + timedelta(days=11, hours=6),
         location='CSE Seminar Hall',
         organizer='IEEE GBU Student Branch',
-        organizer_club=club_ieee,
         max_spots=120,
         attendees_count=104,
         registration_open=True,
@@ -850,6 +768,117 @@ def seed_database():
         message='GBU Hackathon 2026 starts in 5 days! Check your team registration.',
         is_read=True,
     )
+
+    print("Creating campus messaging conversations...")
+    now = datetime.now(timezone.utc)
+    for u in [admin_user, jane, riya, amit, kritika, aditya, faculty, pritesh]:
+        UserPresence.objects.get_or_create(
+            user=u,
+            defaults={'is_online': False, 'last_seen_at': now - timedelta(minutes=15)},
+        )
+
+    # 1. DM: Jane <-> Riya (with 1 unread message for Jane)
+    dm_riya = Conversation.objects.create(
+        conversation_type=Conversation.TYPE_DIRECT,
+        direct_key=Conversation.make_direct_key(jane.id, riya.id),
+        created_by=riya,
+    )
+    m1 = Message.objects.create(
+        conversation=dm_riya,
+        sender=riya,
+        content='Hey Jane! Did you check the new MSE syllabus update from SOICT?',
+    )
+    m2 = Message.objects.create(
+        conversation=dm_riya,
+        sender=jane,
+        content='Yes, just saw the notice! Dynamic programming and Turing machines are included.',
+        reply_to=m1,
+    )
+    m3 = Message.objects.create(
+        conversation=dm_riya,
+        sender=riya,
+        content="Let's meet at the Central Library around 5 PM for the algorithms revision!",
+    )
+    MessageReaction.objects.create(message=m2, user=riya, emoji='👍')
+    ConversationParticipant.objects.create(
+        conversation=dm_riya, user=jane, role='member',
+        last_read_message=m2, last_read_at=now - timedelta(minutes=20), last_delivered_at=now - timedelta(minutes=5),
+    )
+    ConversationParticipant.objects.create(
+        conversation=dm_riya, user=riya, role='member',
+        last_read_message=m3, last_read_at=now - timedelta(minutes=5), last_delivered_at=now - timedelta(minutes=5),
+    )
+    dm_riya.last_message_at = m3.created_at
+    dm_riya.last_message_preview = m3.content
+    dm_riya.last_message_sender = riya
+    dm_riya.save()
+
+    Notification.objects.create(
+        recipient=jane,
+        sender=riya,
+        notification_type='message',
+        title='New message from Riya Sharma',
+        message=m3.content,
+        link_url=f'/messages?c={dm_riya.id}',
+        is_read=False,
+    )
+
+    # 2. DM: Jane <-> Amit
+    dm_amit = Conversation.objects.create(
+        conversation_type=Conversation.TYPE_DIRECT,
+        direct_key=Conversation.make_direct_key(jane.id, amit.id),
+        created_by=amit,
+    )
+    am1 = Message.objects.create(
+        conversation=dm_amit,
+        sender=amit,
+        content='Hey Jane, are you heading to the IEEE Robotics demo near Sant Kabir?',
+    )
+    ConversationParticipant.objects.create(
+        conversation=dm_amit, user=jane, role='member',
+        last_read_message=am1, last_read_at=now - timedelta(hours=1), last_delivered_at=now - timedelta(hours=1),
+    )
+    ConversationParticipant.objects.create(
+        conversation=dm_amit, user=amit, role='member',
+        last_read_message=am1, last_read_at=now - timedelta(hours=1), last_delivered_at=now - timedelta(hours=1),
+    )
+    dm_amit.last_message_at = am1.created_at
+    dm_amit.last_message_preview = am1.content
+    dm_amit.last_message_sender = amit
+    dm_amit.save()
+
+    # 3. Group: GBU Coding Club (GCC Core Team)
+    gcc_group = Conversation.objects.create(
+        conversation_type=Conversation.TYPE_GROUP,
+        title='GBU Coding Club (GCC Core Team)',
+        description='Official coordination channel for GBU Hackathon 2026 & weekly CP contests.',
+        avatar='https://images.unsplash.com/photo-1555066931-4365d14bab8c?w=200&auto=format&fit=crop&q=80',
+        created_by=kritika,
+    )
+    gm1 = Message.objects.create(
+        conversation=gcc_group,
+        sender=kritika,
+        message_type=Message.TYPE_SYSTEM,
+        content='Kritika Verma created group "GBU Coding Club (GCC Core Team)"',
+    )
+    gm2 = Message.objects.create(
+        conversation=gcc_group,
+        sender=kritika,
+        content='Hackathon server endpoints are live for testing! Drop any bugs here.',
+    )
+    gm3 = Message.objects.create(
+        conversation=gcc_group,
+        sender=aditya,
+        content='Awesome! Pushing the frontend dashboard PR shortly.',
+    )
+    ConversationParticipant.objects.create(conversation=gcc_group, user=kritika, role='owner', last_read_message=gm3, last_read_at=now, last_delivered_at=now)
+    ConversationParticipant.objects.create(conversation=gcc_group, user=jane, role='admin', last_read_message=gm2, last_read_at=now - timedelta(hours=2), last_delivered_at=now)
+    ConversationParticipant.objects.create(conversation=gcc_group, user=aditya, role='member', last_read_message=gm3, last_read_at=now, last_delivered_at=now)
+    ConversationParticipant.objects.create(conversation=gcc_group, user=riya, role='member', last_read_message=gm2, last_read_at=now - timedelta(hours=1), last_delivered_at=now)
+    gcc_group.last_message_at = gm3.created_at
+    gcc_group.last_message_preview = gm3.content
+    gcc_group.last_message_sender = aditya
+    gcc_group.save()
 
     print("Database seeding completed successfully!")
 

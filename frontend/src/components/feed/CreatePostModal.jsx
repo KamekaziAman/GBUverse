@@ -1,13 +1,15 @@
 import React, { useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { 
   X, Image as ImageIcon, BarChart2, Plus, Trash2, 
   Sparkles, CheckCircle2 
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { modalContentVariants, modalOverlayVariants } from '../../utils/motionPresets';
 import api from '../../services/api';
 
 export default function CreatePostModal({ isOpen, onClose, onPostCreated, initialData }) {
-  const { user, profile } = useAuth();
+  const { user, profile, refreshUser } = useAuth();
 
   const [content, setContent] = useState(initialData?.initialContent || '');
   const [imageUrl, setImageUrl] = useState('');
@@ -17,8 +19,6 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated, initia
   const [pollOptions, setPollOptions] = useState(['Option 1', 'Option 2']);
   const [selectedTag, setSelectedTag] = useState('#GBU');
   const [submitting, setSubmitting] = useState(false);
-
-  if (!isOpen) return null;
 
   const popularTags = ['#GBU', '#CampusLife', '#CSE', '#SOICT', '#Hackathon', '#Placements', '#DhyanKendra'];
 
@@ -68,6 +68,7 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated, initia
     try {
       const res = await api.post('/posts/', postPayload);
       onPostCreated(res.data);
+      if (refreshUser) refreshUser();
       onClose();
     } catch (err) {
       // Offline fallback
@@ -101,8 +102,24 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated, initia
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
-      <div className="w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden">
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          variants={modalOverlayVariants}
+          initial="initial"
+          animate="animate"
+          exit="exit"
+          onClick={onClose}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm"
+        >
+          <motion.div
+            variants={modalContentVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden"
+          >
         
         {/* Header */}
         <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
@@ -303,7 +320,9 @@ export default function CreatePostModal({ isOpen, onClose, onPostCreated, initia
           </div>
 
         </form>
-      </div>
-    </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

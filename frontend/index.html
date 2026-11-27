@@ -6,6 +6,21 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>GBUverse • Gautam Buddha University Social Media & Digital Campus</title>
     <meta name="description" content="Exclusive university social networking, communities, clubs, events, notices, online library, campus marketplace, and interactive map for Gautam Buddha University students and faculty." />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('gbu_theme');
+          var isDark =
+            t === 'amoled' ||
+            t === 'dark' ||
+            (t === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          if (isDark) {
+            document.documentElement.classList.add('dark', 'amoled');
+            document.documentElement.style.colorScheme = 'dark';
+          }
+        } catch (e) {}
+      })();
+    </script>
     <!-- Google Fonts: Inter & Plus Jakarta Sans -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

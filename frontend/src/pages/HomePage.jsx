@@ -2,11 +2,12 @@ import React, { useState, useEffect } from 'react';
 import Header from '../components/layout/Header';
 import LeftSidebar from '../components/layout/LeftSidebar';
 import RightSidebar from '../components/layout/RightSidebar';
-import MobileNav from '../components/layout/MobileNav';
 import UpcomingEventsBar from '../components/feed/UpcomingEventsBar';
+import TodayTimetableWidget from '../components/feed/TodayTimetableWidget';
 import CreatePostBox from '../components/feed/CreatePostBox';
 import PostCard from '../components/feed/PostCard';
 import AuthModal from '../components/auth/AuthModal';
+import { MotionModal, PageReveal, SkeletonShimmer, StaggerCard } from '../components/common/MotionPrimitives';
 import api from '../services/api';
 import { Sparkles, Calendar, MapPin, Users, X, Check } from 'lucide-react';
 
@@ -173,7 +174,12 @@ export default function HomePage() {
           </div>
 
           {/* CENTER COLUMN: Upcoming events, Create post, Social feed (Desktop col 5 or 6) */}
-          <div className="col-span-1 md:col-span-8 lg:col-span-6 space-y-5">
+          <PageReveal className="col-span-1 md:col-span-8 lg:col-span-6 space-y-5">
+            {/* 0. Today's Classes & Next Lecture (Mobile/Tablet summary; Desktop shows in RightSidebar) */}
+            <div className="lg:hidden">
+              <TodayTimetableWidget />
+            </div>
+
             {/* 1. Upcoming on campus */}
             <UpcomingEventsBar onSelectEvent={(ev) => setSelectedEvent(ev)} />
 
@@ -183,24 +189,38 @@ export default function HomePage() {
             {/* 3. Social Feed */}
             <div className="space-y-4">
               {loading ? (
-                <div className="p-12 text-center text-slate-400 text-sm">
-                  Loading campus feed...
+                <div className="space-y-4">
+                  {[1, 2, 3].map((i) => (
+                    <div key={i} className="bg-white rounded-2xl p-4 border border-slate-100 space-y-3">
+                      <div className="flex items-center gap-3">
+                        <SkeletonShimmer className="w-11 h-11 rounded-full shrink-0" />
+                        <div className="flex-1 space-y-2">
+                          <SkeletonShimmer className="h-3.5 w-1/3" />
+                          <SkeletonShimmer className="h-2.5 w-1/4" />
+                        </div>
+                      </div>
+                      <SkeletonShimmer className="h-3 w-full" />
+                      <SkeletonShimmer className="h-3 w-4/5" />
+                      <SkeletonShimmer className="h-48 w-full rounded-2xl" />
+                    </div>
+                  ))}
                 </div>
               ) : posts.length === 0 ? (
                 <div className="bg-white rounded-2xl p-10 text-center border border-slate-100">
                   <p className="text-slate-500 text-sm">No campus posts yet. Be the first to post!</p>
                 </div>
               ) : (
-                posts.map(post => (
-                  <PostCard 
-                    key={post.id} 
-                    post={post} 
-                    onDeletePost={handleDeletePost} 
-                  />
+                posts.map((post, idx) => (
+                  <StaggerCard key={post.id} index={idx}>
+                    <PostCard
+                      post={post}
+                      onDeletePost={handleDeletePost}
+                    />
+                  </StaggerCard>
                 ))
               )}
             </div>
-          </div>
+          </PageReveal>
 
           {/* RIGHT COLUMN: Notices, Suggested communities, People you may know (Desktop col 3) */}
           <div className="hidden lg:block lg:col-span-3 sticky top-20">
@@ -210,24 +230,15 @@ export default function HomePage() {
         </div>
       </main>
 
-      {/* Mobile Bottom Navigation */}
-      <MobileNav onOpenCreate={() => {
-        const el = document.getElementById('create-post-box');
-        if (el) {
-          el.scrollIntoView({ behavior: 'smooth' });
-          el.click();
-        }
-      }} />
-
       {/* Event Details & Registration Modal */}
-      {selectedEvent && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
-          <div className="w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden">
+      <MotionModal isOpen={Boolean(selectedEvent)} onClose={() => setSelectedEvent(null)}>
+        {selectedEvent && (
+          <div className="w-full bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden">
             <div className="relative h-48">
               <img src={selectedEvent.banner_image} alt="" className="w-full h-full object-cover" />
               <button
                 onClick={() => setSelectedEvent(null)}
-                className="absolute top-4 right-4 w-8 h-8 rounded-full bg-black/60 text-white flex items-center justify-center hover:bg-black/80"
+                className="absolute top-4 right-4 w-8 h-8 rounded-full bg-black/60 text-white flex items-center justify-center hover:bg-black/80 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -259,15 +270,15 @@ export default function HomePage() {
               ) : (
                 <button
                   onClick={() => handleRegisterEvent(selectedEvent)}
-                  className="w-full py-2.5 rounded-xl bg-[#ee6963] hover:bg-[#db4d46] text-white text-xs font-bold shadow-md transition-all cursor-pointer"
+                  className="w-full py-2.5 rounded-xl bg-[#ee6963] hover:bg-[#db4d46] text-white text-xs font-bold shadow-md transition-all active:scale-[0.98] cursor-pointer"
                 >
                   Register for Event
                 </button>
               )}
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </MotionModal>
 
       {/* Global Auth Modal */}
       <AuthModal />

@@ -24,6 +24,12 @@ class Profile(models.Model):
     following_count = models.IntegerField(default=0)
     is_verified = models.BooleanField(default=True)
     is_onboarded = models.BooleanField(default=False)
+    saved_timetable_school = models.CharField(max_length=40, blank=True, default='')
+    saved_timetable_dept = models.CharField(max_length=40, blank=True, default='')
+    saved_timetable_programme = models.CharField(max_length=64, blank=True, default='')
+    saved_timetable_section_id = models.CharField(max_length=40, blank=True, default='')
+    saved_timetable_section_label = models.CharField(max_length=120, blank=True, default='')
+    timetable_reminders_enabled = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

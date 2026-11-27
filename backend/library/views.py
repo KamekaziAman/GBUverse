@@ -4,10 +4,10 @@ from django.shortcuts import get_object_or_404
 from django.db.models import Q
 from .models import AcademicResource, ResourceBookmark
 from .serializers import AcademicResourceSerializer
-from accounts.models import User
+
 
 class ResourceListCreateView(views.APIView):
-    permission_classes = [permissions.AllowAny]
+    permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
         department = request.query_params.get('department')
@@ -36,55 +36,51 @@ class ResourceListCreateView(views.APIView):
             )
 
         if bookmarked == 'true':
-            user = request.user if request.user.is_authenticated else User.objects.first()
-            if user:
-                bookmarked_ids = ResourceBookmark.objects.filter(user=user).values_list('resource_id', flat=True)
-                queryset = queryset.filter(id__in=bookmarked_ids)
+            bookmarked_ids = ResourceBookmark.objects.filter(user=request.user).values_list('resource_id', flat=True)
+            queryset = queryset.filter(id__in=bookmarked_ids)
 
         serializer = AcademicResourceSerializer(queryset, many=True, context={'request': request})
         return Response(serializer.data)
 
     def post(self, request):
-        user = request.user if request.user.is_authenticated else User.objects.first()
         serializer = AcademicResourceSerializer(data=request.data, context={'request': request})
         if serializer.is_valid():
-            resource = serializer.save(uploaded_by=user)
+            serializer.save(uploaded_by=request.user)
             return Response(serializer.data, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
+
 class ResourceDetailView(views.APIView):
-    permission_classes = [permissions.AllowAny]
+    permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request, pk):
         resource = get_object_or_404(AcademicResource, pk=pk)
         return Response(AcademicResourceSerializer(resource, context={'request': request}).data)
 
+
 class ToggleBookmarkResourceView(views.APIView):
-    permission_classes = [permissions.AllowAny]
+    permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request, pk):
         resource = get_object_or_404(AcademicResource, pk=pk)
-        user = request.user if request.user.is_authenticated else (
-            User.objects.filter(email='jane.cooper@student.gbu.ac.in').first() or User.objects.first()
-        )
-
-        bm, created = ResourceBookmark.objects.get_or_create(resource=resource, user=user)
+        bm, created = ResourceBookmark.objects.get_or_create(resource=resource, user=request.user)
         if not created:
             bm.delete()
             if resource.bookmarks_count > 0:
                 resource.bookmarks_count -= 1
-                resource.save()
+                resource.save(update_fields=['bookmarks_count'])
             return Response({'bookmarked': False, 'bookmarks_count': resource.bookmarks_count})
         else:
             resource.bookmarks_count += 1
-            resource.save()
+            resource.save(update_fields=['bookmarks_count'])
             return Response({'bookmarked': True, 'bookmarks_count': resource.bookmarks_count})
 
+
 class DownloadResourceCounterView(views.APIView):
-    permission_classes = [permissions.AllowAny]
+    permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request, pk):
         resource = get_object_or_404(AcademicResource, pk=pk)
         resource.downloads_count += 1
-        resource.save()
+        resource.save(update_fields=['downloads_count'])
         return Response({'downloads_count': resource.downloads_count, 'file_url': resource.file_url})
