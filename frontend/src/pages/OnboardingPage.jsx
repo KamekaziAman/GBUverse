@@ -1027,46 +1027,6 @@ export default function OnboardingPage({ isLoginDefault = false }) {
                 </button>
               </form>
 
-              {/* Quick 1-Click Demo Profiles */}
-              <div className="pt-3 border-t border-slate-100">
-                <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-2">
-                  Quick Demo Access
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleQuickLogin('235ucd010@gbu.ac.in', 'kazi2004')}
-                    className="p-2.5 rounded-xl border border-slate-200 hover:border-slate-400 hover:bg-slate-50 text-left transition-all cursor-pointer flex items-center gap-2"
-                  >
-                    <img
-                      src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80"
-                      alt="Aman Rai"
-                      className="w-7 h-7 rounded-full object-cover shrink-0"
-                    />
-                    <div className="min-w-0">
-                      <div className="text-xs font-bold text-slate-800 truncate">Aman Rai</div>
-                      <div className="text-[10px] text-slate-400 font-mono truncate">235UCD010</div>
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleQuickLogin('jane.cooper@student.gbu.ac.in', 'password123')}
-                    className="p-2.5 rounded-xl border border-slate-200 hover:border-slate-400 hover:bg-slate-50 text-left transition-all cursor-pointer flex items-center gap-2"
-                  >
-                    <img
-                      src="https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100&auto=format&fit=crop&q=80"
-                      alt="Jane Cooper"
-                      className="w-7 h-7 rounded-full object-cover shrink-0"
-                    />
-                    <div className="min-w-0">
-                      <div className="text-xs font-bold text-slate-800 truncate">Jane Cooper</div>
-                      <div className="text-[10px] text-slate-400 font-mono truncate">235UCD001</div>
-                    </div>
-                  </button>
-                </div>
-              </div>
-
               <div className="text-center pt-1">
                 <button
                   type="button"
@@ -1155,16 +1115,6 @@ export default function OnboardingPage({ isLoginDefault = false }) {
                     Must use your official <span className="font-mono text-slate-600 font-semibold">@gbu.ac.in</span> domain.
                   </p>
                 </div>
-
-                {/* Quick autofill sample */}
-                <button
-                  type="button"
-                  onClick={() => setEmail('235UCD010@gbu.ac.in')}
-                  className="text-xs text-slate-500 hover:text-slate-900 font-medium inline-flex items-center gap-1 cursor-pointer transition-colors"
-                >
-                  <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                  <span>Use sample student (235UCD010@gbu.ac.in)</span>
-                </button>
 
                 <button
                   type="submit"

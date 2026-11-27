@@ -171,20 +171,6 @@ export default function AuthModal() {
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
 
-          {/* Quick Demo Autofill button */}
-          <div className="pt-2 text-center">
-            <button
-              type="button"
-              onClick={() => {
-                setEmail('jane.cooper@student.gbu.ac.in');
-                setPassword('password123');
-              }}
-              className="text-[11px] text-indigo-600 hover:underline font-medium"
-            >
-              Fill Demo Student Credentials (Jane Cooper)
-            </button>
-          </div>
-
         </form>
           </motion.div>
         </motion.div>
