@@ -47,7 +47,7 @@ The platform is structured into 12 modular domain apps:
 
 ---
 
-## 💻 Running Locally
+## 💻 Running Locallyyyy
 
 ### 1. Backend (Django) & Email Service (Nodemailer)
 ```bash
