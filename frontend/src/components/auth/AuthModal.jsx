@@ -128,9 +128,7 @@ export default function AuthModal() {
                     className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-indigo-500"
                   />
                 </div>
-                <p className="text-[10px] text-slate-400 mt-1">
-                  Test accounts work with demo credentials, e.g. <span className="font-mono text-indigo-600">jane.cooper@student.gbu.ac.in</span>
-                </p>
+
               </div>
 
               <div>

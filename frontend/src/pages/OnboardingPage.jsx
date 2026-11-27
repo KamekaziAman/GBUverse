@@ -3,7 +3,7 @@ import { useNavigate, Link, useLocation } from 'react-router-dom';
 import { 
   GraduationCap, Mail, ShieldCheck, KeyRound, Lock, 
   User, CheckCircle2, ArrowRight, ArrowLeft, RefreshCw, 
-  Sparkles, Camera, AlertCircle, Eye, EyeOff, Upload, 
+  Camera, AlertCircle, Eye, EyeOff, Upload, 
   X, Check, ChevronDown, LogIn
 } from 'lucide-react';
 import api from '../services/api';
@@ -663,20 +663,6 @@ export default function OnboardingPage({ isLoginDefault = false }) {
 
     setLoginLoading(true);
     const res = await login(loginIdentifier.trim(), loginPassword);
-    setLoginLoading(false);
-    if (res.success) {
-      navigate('/', { replace: true });
-    } else {
-      setLoginError(res.error || 'Invalid credentials.');
-    }
-  };
-
-  const handleQuickLogin = async (identifier, pass = 'admin123') => {
-    setLoginIdentifier(identifier);
-    setLoginPassword(pass);
-    setLoginError('');
-    setLoginLoading(true);
-    const res = await login(identifier, pass);
     setLoginLoading(false);
     if (res.success) {
       navigate('/', { replace: true });
