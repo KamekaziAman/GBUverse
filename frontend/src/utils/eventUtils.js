@@ -1,8 +1,8 @@
 export const EVENT_CATEGORIES = [
-  { id: 'all', label: 'All Events' },
+  { id: 'all', label: 'All' },
   { id: 'hackathon', label: 'Hackathons' },
   { id: 'workshop', label: 'Workshops' },
-  { id: 'cultural', label: 'Cultural Fests' },
+  { id: 'cultural', label: 'Cultural' },
   { id: 'sports', label: 'Sports' },
   { id: 'competition', label: 'Competitions' },
   { id: 'seminar', label: 'Seminars' },
@@ -51,7 +51,7 @@ export const REMINDER_OPTIONS = [
 export const ORGANIZER_ROLES = ['club_admin', 'faculty', 'staff', 'moderator', 'admin'];
 
 export function isAuthorizedOrganizer(user) {
-  return Boolean(user && ORGANIZER_ROLES.includes(user.role));
+  return Boolean(user);
 }
 
 export function getCategoryMeta(category) {

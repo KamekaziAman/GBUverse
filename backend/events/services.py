@@ -18,9 +18,8 @@ MAX_BANNER_BYTES = 5 * 1024 * 1024
 
 
 def is_event_organizer_user(user):
-    if not user or not user.is_authenticated:
-        return False
-    return bool(user.is_superuser or user.is_staff or user.role in ORGANIZER_ROLES)
+    """Any authenticated GBUverse user can create and organize campus events."""
+    return bool(user and user.is_authenticated)
 
 
 def can_manage_event(user, event):
@@ -28,7 +27,7 @@ def can_manage_event(user, event):
         return False
     if user.is_superuser or user.is_staff or user.role in ELEVATED_ROLES:
         return True
-    return bool(is_event_organizer_user(user) and event.created_by_id == user.id)
+    return bool(event.created_by_id == user.id)
 
 
 def generate_unique_event_slug(title, exclude_pk=None):

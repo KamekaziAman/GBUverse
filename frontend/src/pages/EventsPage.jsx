@@ -1,16 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import {
-  Calendar,
-  Plus,
-  Search,
-  Sparkles,
-  Ticket,
-  Clock,
-  History,
-  ShieldCheck,
-  AlertCircle,
-  SlidersHorizontal,
-} from 'lucide-react';
+import { Calendar, Plus, Search, AlertCircle } from 'lucide-react';
 import Header from '../components/layout/Header';
 import LeftSidebar from '../components/layout/LeftSidebar';
 import EventCard from '../components/events/EventCard';
@@ -19,17 +8,12 @@ import EventFormModal from '../components/events/EventFormModal';
 import { PageReveal, SkeletonShimmer, StaggerCard } from '../components/common/MotionPrimitives';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
-import {
-  EVENT_CATEGORIES,
-  isAuthorizedOrganizer,
-  shareCampusEvent,
-} from '../utils/eventUtils';
+import { EVENT_CATEGORIES } from '../utils/eventUtils';
 
 export default function EventsPage() {
   const { user, profile } = useAuth();
   const [events, setEvents] = useState([]);
   const [counts, setCounts] = useState({ upcoming: 0, past: 0, my: 0, organizing: 0 });
-  const [canCreateEvent, setCanCreateEvent] = useState(() => isAuthorizedOrganizer(user));
 
   const [activeTab, setActiveTab] = useState('upcoming');
   const [selectedCategory, setSelectedCategory] = useState('all');
@@ -72,12 +56,9 @@ export default function EventsPage() {
       const list = Array.isArray(res.data) ? res.data : (res.data?.events || []);
       setEvents(list);
       if (res.data?.counts) setCounts(res.data.counts);
-      if (typeof res.data?.permissions?.can_create_event === 'boolean') {
-        setCanCreateEvent(res.data.permissions.can_create_event);
-      }
     } catch {
       setEvents([]);
-      setError('Unable to load campus events right now. Please try again.');
+      setError('Unable to load campus events right now.');
     } finally {
       setLoading(false);
     }
@@ -110,51 +91,17 @@ export default function EventsPage() {
     }
   };
 
-  const handleToggleReminder = async (event) => {
-    const isActive = Boolean(event.reminder?.is_active);
-    try {
-      if (isActive) {
-        await api.delete(`/events/${event.id}/reminder/`);
-        setEvents((prev) =>
-          prev.map((ev) => (ev.id === event.id ? { ...ev, reminder: null } : ev))
-        );
-        showToast(`Reminder turned off for ${event.title}.`);
-      } else {
-        const res = await api.post(`/events/${event.id}/reminder/`, {
-          remind_before_minutes: 1440,
-        });
-        setEvents((prev) =>
-          prev.map((ev) => (ev.id === event.id ? { ...ev, reminder: res.data?.reminder } : ev))
-        );
-        showToast(res.data?.message || 'Event reminder enabled.');
-      }
-    } catch (err) {
-      showToast(err.response?.data?.error || 'Could not update reminder.', 'error');
-    }
-  };
-
-  const handleShare = async (event) => {
-    const res = await shareCampusEvent(event);
-    if (res.ok) {
-      showToast(
-        res.method === 'clipboard'
-          ? 'Event link copied to clipboard!'
-          : 'Event shared successfully.'
-      );
-    }
-  };
-
   const handleEventCreated = (createdEvent) => {
     showToast(`Published "${createdEvent.title}"!`);
     fetchEvents();
   };
 
   const tabs = [
-    { id: 'upcoming', label: 'Upcoming', count: counts.upcoming, icon: Clock },
-    { id: 'past', label: 'Past', count: counts.past, icon: History },
-    { id: 'my', label: 'My Events', count: counts.my, icon: Ticket },
-    ...(canCreateEvent
-      ? [{ id: 'organizing', label: 'Organizing', count: counts.organizing, icon: ShieldCheck }]
+    { id: 'upcoming', label: 'Upcoming', count: counts.upcoming },
+    { id: 'past', label: 'Past', count: counts.past },
+    { id: 'my', label: 'My Events', count: counts.my },
+    ...(counts.organizing > 0
+      ? [{ id: 'organizing', label: 'Created', count: counts.organizing }]
       : []),
   ];
 
@@ -180,62 +127,48 @@ export default function EventsPage() {
           </div>
 
           <PageReveal className="col-span-1 md:col-span-8 lg:col-span-9 space-y-5">
-            {/* Hero Header */}
-            <div className="bg-white rounded-3xl p-6 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.02)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            {/* Minimal Header + Create Button */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-1">
               <div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="w-9 h-9 rounded-2xl bg-rose-50 text-[#ee6963] flex items-center justify-center">
-                    <Calendar className="w-5 h-5" />
-                  </span>
-                  <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
-                    Campus Events Hub
-                  </h1>
-                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 inline-flex items-center gap-1">
-                    <Sparkles className="w-3 h-3" /> QR Passes & Calendar Sync
-                  </span>
-                </div>
-                <p className="text-xs sm:text-sm text-slate-500 mt-1.5">
-                  Discover hackathons, workshops, Euphoria cultural fests, sports meets, and student competitions across GBU.
+                <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
+                  Campus Events
+                </h1>
+                <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+                  Hackathons, workshops, fests, sports & competitions at GBU
                 </p>
               </div>
 
-              {canCreateEvent && (
-                <button
-                  type="button"
-                  onClick={() => setFormModalOpen(true)}
-                  className="px-4 py-2.5 rounded-2xl bg-[#ee6963] hover:bg-[#db4d46] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition-all active:scale-[0.98] cursor-pointer shrink-0"
-                >
-                  <Plus className="w-4 h-4" /> Create Event
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => setFormModalOpen(true)}
+                className="self-start sm:self-auto px-4 py-2.5 rounded-2xl bg-[#ee6963] hover:bg-[#db4d46] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition-all active:scale-[0.98] cursor-pointer shrink-0"
+              >
+                <Plus className="w-4 h-4" /> Create Event
+              </button>
             </div>
 
-            {/* Tabs + Search + Filter Controls */}
-            <div className="bg-white rounded-3xl p-4 sm:p-5 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.02)] space-y-4">
-              {/* Tabs */}
-              <div className="flex flex-wrap items-center justify-between gap-3">
+            {/* Minimal Controls Card */}
+            <div className="bg-white rounded-3xl p-4 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.02)] space-y-3.5">
+              {/* Row 1: Tabs + Search + Sort */}
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                 <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-slate-100/80 overflow-x-auto no-scrollbar">
                   {tabs.map((tab) => {
-                    const Icon = tab.icon;
                     const active = activeTab === tab.id;
                     return (
                       <button
                         key={tab.id}
                         type="button"
                         onClick={() => setActiveTab(tab.id)}
-                        className={`px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer shrink-0 ${
+                        className={`px-3.5 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer shrink-0 ${
                           active
                             ? 'bg-white text-slate-900 shadow-xs'
                             : 'text-slate-500 hover:text-slate-900'
                         }`}
                       >
-                        <Icon className={`w-3.5 h-3.5 ${active ? 'text-[#ee6963]' : ''}`} />
                         <span>{tab.label}</span>
                         <span
-                          className={`px-1.5 py-0.5 rounded-full text-[10px] ${
-                            active
-                              ? 'bg-rose-50 text-[#ee6963]'
-                              : 'bg-slate-200/70 text-slate-600'
+                          className={`text-[11px] font-semibold ${
+                            active ? 'text-[#ee6963]' : 'text-slate-400'
                           }`}
                         >
                           {tab.count}
@@ -245,48 +178,45 @@ export default function EventsPage() {
                   })}
                 </div>
 
-                {/* Availability & Sort */}
-                <div className="flex items-center gap-2 flex-wrap">
-                  <div className="inline-flex items-center gap-1.5 text-xs text-slate-500">
-                    <SlidersHorizontal className="w-3.5 h-3.5" />
+                <div className="flex items-center gap-2 flex-1 lg:max-w-md">
+                  <div className="relative flex-1">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                      placeholder="Search events, venues..."
+                      className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-50 focus:bg-white border border-slate-200/80 focus:border-[#ee6963] focus:outline-none text-xs text-slate-800 transition-colors"
+                    />
                   </div>
-                  <select
-                    value={availability}
-                    onChange={(e) => setAvailability(e.target.value)}
-                    aria-label="Filter by availability"
-                    className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 focus:outline-none"
+
+                  <button
+                    type="button"
+                    onClick={() => setAvailability((prev) => (prev === 'open' ? 'all' : 'open'))}
+                    className={`px-3 py-2 rounded-xl border text-xs font-semibold transition-colors cursor-pointer shrink-0 ${
+                      availability === 'open'
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                        : 'bg-slate-50 border-slate-200/80 text-slate-600 hover:bg-slate-100'
+                    }`}
                   >
-                    <option value="all">All Availability</option>
-                    <option value="open">Open Spots Only</option>
-                  </select>
+                    Open only
+                  </button>
 
                   <select
                     value={sortBy}
                     onChange={(e) => setSortBy(e.target.value)}
                     aria-label="Sort events"
-                    className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 focus:outline-none"
+                    className="px-2.5 py-2 rounded-xl bg-slate-50 border border-slate-200/80 text-xs font-semibold text-slate-600 focus:outline-none"
                   >
-                    <option value="soonest">Sort: Chronological</option>
-                    <option value="popular">Sort: Most Popular</option>
-                    <option value="newest">Sort: Recently Added</option>
+                    <option value="soonest">Soonest</option>
+                    <option value="popular">Popular</option>
+                    <option value="newest">Newest</option>
                   </select>
                 </div>
               </div>
 
-              {/* Search Bar */}
-              <div className="relative">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search events by title, venue, organizer, or tag (e.g. Hackathon, Sports, Auditorium)..."
-                  className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-slate-50 hover:bg-slate-100/70 focus:bg-white border border-slate-200/80 focus:border-[#ee6963] focus:outline-none text-xs sm:text-sm text-slate-800 transition-colors"
-                />
-              </div>
-
-              {/* Category Filter Pills */}
-              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+              {/* Row 2: Category Pills */}
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
                 {EVENT_CATEGORIES.map((cat) => {
                   const active = selectedCategory === cat.id;
                   return (
@@ -294,10 +224,10 @@ export default function EventsPage() {
                       key={cat.id}
                       type="button"
                       onClick={() => setSelectedCategory(cat.id)}
-                      className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer shrink-0 border ${
+                      className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer shrink-0 ${
                         active
-                          ? 'bg-[#ee6963] text-white border-[#ee6963] shadow-xs'
-                          : 'bg-slate-50 text-slate-600 border-slate-200/70 hover:bg-slate-100 hover:text-slate-900'
+                          ? 'bg-[#ee6963] text-white'
+                          : 'bg-slate-100/70 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                       }`}
                     >
                       {cat.label}
@@ -310,18 +240,18 @@ export default function EventsPage() {
             {/* Events Grid */}
             {error ? (
               <div className="bg-white rounded-3xl p-10 border border-slate-100 text-center space-y-3">
-                <AlertCircle className="w-9 h-9 text-rose-500 mx-auto" />
+                <AlertCircle className="w-8 h-8 text-rose-500 mx-auto" />
                 <p className="text-sm font-semibold text-slate-700">{error}</p>
                 <button
                   type="button"
                   onClick={fetchEvents}
                   className="px-4 py-2 rounded-xl bg-[#ee6963] text-white text-xs font-bold cursor-pointer hover:bg-[#db4d46]"
                 >
-                  Try Again
+                  Retry
                 </button>
               </div>
             ) : loading ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
                 {[1, 2, 3, 4, 5, 6].map((idx) => (
                   <div
                     key={idx}
@@ -329,29 +259,22 @@ export default function EventsPage() {
                   >
                     <SkeletonShimmer className="h-44 rounded-2xl" />
                     <div className="flex items-center justify-between gap-2 px-1">
-                      <SkeletonShimmer className="h-4 w-28" />
-                      <SkeletonShimmer className="h-8 w-20 rounded-xl" />
+                      <SkeletonShimmer className="h-3.5 w-28" />
+                      <SkeletonShimmer className="h-7 w-16 rounded-xl" />
                     </div>
                   </div>
                 ))}
               </div>
             ) : events.length === 0 ? (
               <div className="bg-white rounded-3xl p-12 border border-slate-100 text-center space-y-3">
-                <Calendar className="w-10 h-10 text-slate-300 mx-auto" />
-                <h3 className="text-base font-bold text-slate-900">
+                <Calendar className="w-9 h-9 text-slate-300 mx-auto" />
+                <h3 className="text-sm font-bold text-slate-900">
                   {activeTab === 'my'
-                    ? 'You have not registered for any events yet'
-                    : activeTab === 'past'
-                    ? 'No past events match your filters'
-                    : 'No campus events found'}
+                    ? 'No registered events yet'
+                    : 'No events match your filters'}
                 </h3>
-                <p className="text-xs text-slate-500 max-w-md mx-auto">
-                  {activeTab === 'my'
-                    ? 'Explore upcoming hackathons, workshops, and fests to grab your QR digital pass.'
-                    : 'Try clearing your search query or switching categories.'}
-                </p>
                 <div className="flex items-center justify-center gap-2 pt-1">
-                  {activeTab !== 'upcoming' && (
+                  {activeTab !== 'upcoming' ? (
                     <button
                       type="button"
                       onClick={() => {
@@ -362,26 +285,27 @@ export default function EventsPage() {
                       }}
                       className="px-4 py-2 rounded-xl bg-[#ee6963] text-white text-xs font-bold cursor-pointer hover:bg-[#db4d46]"
                     >
-                      Browse Upcoming Events
+                      Browse Upcoming
                     </button>
-                  )}
-                  {(selectedCategory !== 'all' || search || availability !== 'all') && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedCategory('all');
-                        setSearch('');
-                        setAvailability('all');
-                      }}
-                      className="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer hover:bg-slate-200"
-                    >
-                      Reset Filters
-                    </button>
+                  ) : (
+                    (selectedCategory !== 'all' || search || availability !== 'all') && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedCategory('all');
+                          setSearch('');
+                          setAvailability('all');
+                        }}
+                        className="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer hover:bg-slate-200"
+                      >
+                        Reset Filters
+                      </button>
+                    )
                   )}
                 </div>
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
                 {events.map((event, idx) => (
                   <StaggerCard key={event.id} index={idx}>
                     <EventCard
@@ -389,8 +313,6 @@ export default function EventsPage() {
                       busyEventId={busyEventId}
                       onRegister={handleRegister}
                       onOpenPass={(ev) => setPassEvent(ev)}
-                      onToggleReminder={handleToggleReminder}
-                      onShare={handleShare}
                     />
                   </StaggerCard>
                 ))}
@@ -409,7 +331,7 @@ export default function EventsPage() {
         profile={profile}
       />
 
-      {/* Create Event Modal (Organizers Only) */}
+      {/* Create Event Modal (Available to all authenticated users) */}
       <EventFormModal
         isOpen={formModalOpen}
         onClose={() => setFormModalOpen(false)}

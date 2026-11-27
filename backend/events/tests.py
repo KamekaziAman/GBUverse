@@ -113,7 +113,7 @@ class EventsHubAPITests(TestCase):
         self.assertEqual(res.data['events'][0]['slug'], self.upcoming_event.slug)
         self.assertEqual(res.data['counts']['upcoming'], 1)
         self.assertEqual(res.data['counts']['past'], 1)
-        self.assertFalse(res.data['permissions']['can_create_event'])
+        self.assertTrue(res.data['permissions']['can_create_event'])
 
         past_res = self.client.get('/api/events/?tab=past&category=sports')
         self.assertEqual(past_res.status_code, status.HTTP_200_OK)
@@ -121,44 +121,39 @@ class EventsHubAPITests(TestCase):
         self.assertEqual(past_res.data['events'][0]['id'], self.past_event.id)
 
     def test_organizer_permissions_for_create_edit_delete(self):
-        # Student cannot create
+        # Any authenticated user (including student) can create an event
         self._auth(self.student)
         payload = {
-            'title': 'Unauthorized Event',
+            'title': 'Student Study Jam',
             'category': 'workshop',
-            'short_desc': 'Test',
-            'description': 'Should fail',
+            'short_desc': 'Peer Python Sprint',
+            'description': 'Student-led coding jam.',
             'start_date': (self.now + timedelta(days=2)).isoformat(),
-            'location': 'Room 101',
-            'organizer': 'Student',
+            'location': 'Library Hall',
+            'organizer': 'Student One',
             'max_spots': 50,
         }
-        res = self.client.post('/api/events/', payload, format='json')
-        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+        student_create = self.client.post('/api/events/', payload, format='json')
+        self.assertEqual(student_create.status_code, status.HTTP_201_CREATED)
+        student_slug = student_create.data['slug']
+        self.assertTrue(student_create.data['can_manage'])
 
-        # Club admin can create
-        self._auth(self.club_admin)
-        payload['title'] = 'Robotics Workshop 2026'
-        create_res = self.client.post('/api/events/', payload, format='json')
-        self.assertEqual(create_res.status_code, status.HTTP_201_CREATED)
-        created_slug = create_res.data['slug']
-
-        # Other faculty cannot edit club_admin's event
+        # Another non-admin user cannot edit student's event
         self._auth(self.other_faculty)
-        edit_forbidden = self.client.patch(f'/api/events/{created_slug}/', {'title': 'Hacked'}, format='json')
+        edit_forbidden = self.client.patch(f'/api/events/{student_slug}/', {'title': 'Hacked'}, format='json')
         self.assertEqual(edit_forbidden.status_code, status.HTTP_403_FORBIDDEN)
 
-        # Creator can edit
-        self._auth(self.club_admin)
-        edit_ok = self.client.patch(f'/api/events/{created_slug}/', {'max_spots': 75}, format='json')
+        # Creator (student) can edit their own event
+        self._auth(self.student)
+        edit_ok = self.client.patch(f'/api/events/{student_slug}/', {'max_spots': 75}, format='json')
         self.assertEqual(edit_ok.status_code, status.HTTP_200_OK)
         self.assertEqual(edit_ok.data['max_spots'], 75)
 
         # Admin can delete any event
         self._auth(self.admin)
-        del_res = self.client.delete(f'/api/events/{created_slug}/')
+        del_res = self.client.delete(f'/api/events/{student_slug}/')
         self.assertEqual(del_res.status_code, status.HTTP_200_OK)
-        self.assertFalse(Event.objects.filter(slug=created_slug).exists())
+        self.assertFalse(Event.objects.filter(slug=student_slug).exists())
 
     def test_registration_capacity_limit_and_cancellation(self):
         # Register student 1
