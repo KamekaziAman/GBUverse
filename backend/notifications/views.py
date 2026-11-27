@@ -3,12 +3,14 @@ from rest_framework.response import Response
 from django.shortcuts import get_object_or_404
 from .models import Notification
 from .serializers import NotificationSerializer
+from events.services import dispatch_due_event_reminders
 
 
 class NotificationListView(views.APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
+        dispatch_due_event_reminders(request.user)
         notifications = Notification.objects.filter(recipient=request.user).exclude(notification_type='message')
         unread_count = notifications.filter(is_read=False).count()
         serializer = NotificationSerializer(notifications[:25], many=True)

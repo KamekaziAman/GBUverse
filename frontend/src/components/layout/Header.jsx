@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { 
-  Search, Sun, Cloud, CloudRain, CloudSun, Bell, CheckCircle2, 
+  Search, Bell, CheckCircle2, 
   UserCheck, LogOut, X, ArrowRight,
   BookOpen, Calendar, Users, FileText, MessageSquare, Settings
 } from 'lucide-react';
@@ -11,6 +11,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useMessaging } from '../../context/MessagingContext';
 import { dropdownVariants, SPRING_GENTLE, SPRING_SNAPPY } from '../../utils/motionPresets';
 import LeftSidebar from './LeftSidebar';
+import WeatherWidget from './WeatherWidget';
 import api from '../../services/api';
 
 export default function Header() {
@@ -29,20 +30,6 @@ export default function Header() {
   const [notificationsData, setNotificationsData] = useState({ unread_count: 3, notifications: [] });
   const [personaMenuOpen, setPersonaMenuOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
-
-  const weatherPresets = [
-    { temp: '26°C', condition: 'Sunny', icon: Sun, iconClass: 'text-amber-500 fill-amber-400', bgClass: 'bg-amber-50/70 border-amber-200/60' },
-    { temp: '24°C', condition: 'Cloudy', icon: Cloud, iconClass: 'text-slate-500 fill-slate-200', bgClass: 'bg-slate-100/70 border-slate-200/60' },
-    { temp: '22°C', condition: 'Rainy', icon: CloudRain, iconClass: 'text-blue-500 fill-blue-200', bgClass: 'bg-blue-50/70 border-blue-200/60' },
-    { temp: '25°C', condition: 'Partly Cloudy', icon: CloudSun, iconClass: 'text-amber-500', bgClass: 'bg-amber-50/60 border-amber-100/80' },
-  ];
-  const [weatherIdx, setWeatherIdx] = useState(0);
-  const currentWeather = weatherPresets[weatherIdx];
-  const WeatherIcon = currentWeather.icon;
-
-  const cycleWeather = () => {
-    setWeatherIdx((prev) => (prev + 1) % weatherPresets.length);
-  };
 
   const searchRef = useRef(null);
   const notifRef = useRef(null);
@@ -152,7 +139,7 @@ export default function Header() {
     setSearchQuery('');
     if (type === 'people') navigate(`/profile/${idOrSlug}`);
     else if (type === 'community') navigate(`/communities`);
-    else if (type === 'event') navigate(`/events`);
+    else if (type === 'event') navigate(`/events/${idOrSlug}`);
     else if (type === 'library') navigate(`/library`);
     else if (type === 'notice') navigate(`/notices`);
   };
@@ -310,7 +297,7 @@ export default function Header() {
                       {searchResults.events.map(ev => (
                         <div 
                           key={ev.id}
-                          onClick={() => handleSearchSelect('event', ev.id)}
+                          onClick={() => handleSearchSelect('event', ev.slug || ev.id)}
                           className="px-3 py-2 hover:bg-slate-50 rounded-xl cursor-pointer flex items-center justify-between"
                         >
                           <div>
@@ -386,16 +373,8 @@ export default function Header() {
             <Search className="w-4 h-4" />
           </button>
 
-          {/* Weather Widget (Displays condition: Sunny, Cloudy, Rainy) */}
-          <button
-            onClick={cycleWeather}
-            title="Click to toggle campus weather condition"
-            className={`flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 rounded-full ${currentWeather.bgClass} border text-xs sm:text-sm cursor-pointer transition-all hover:scale-105 active:scale-95 shadow-xs select-none`}
-          >
-            <WeatherIcon className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${currentWeather.iconClass}`} />
-            <span className="font-bold text-slate-800 text-xs sm:text-sm">{currentWeather.temp}</span>
-            <span className="text-slate-600 text-xs font-medium hidden sm:inline">{currentWeather.condition}</span>
-          </button>
+          {/* Live GBU Campus Weather Widget */}
+          <WeatherWidget />
 
 
           {/* Notifications Bell (Matches Screenshot) */}

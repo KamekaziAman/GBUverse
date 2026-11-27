@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import Header from '../components/layout/Header';
 import LeftSidebar from '../components/layout/LeftSidebar';
 import RightSidebar from '../components/layout/RightSidebar';
@@ -6,16 +7,16 @@ import UpcomingEventsBar from '../components/feed/UpcomingEventsBar';
 import TodayTimetableWidget from '../components/feed/TodayTimetableWidget';
 import CreatePostBox from '../components/feed/CreatePostBox';
 import PostCard from '../components/feed/PostCard';
+import PeopleYouMayKnowMobile from '../components/feed/PeopleYouMayKnowMobile';
 import AuthModal from '../components/auth/AuthModal';
-import { MotionModal, PageReveal, SkeletonShimmer, StaggerCard } from '../components/common/MotionPrimitives';
+import { PageReveal, SkeletonShimmer, StaggerCard } from '../components/common/MotionPrimitives';
 import api from '../services/api';
-import { Sparkles, Calendar, MapPin, Users, X, Check } from 'lucide-react';
+import { getEventDetailPath } from '../utils/eventUtils';
 
 export default function HomePage() {
+  const navigate = useNavigate();
   const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [selectedEvent, setSelectedEvent] = useState(null);
-  const [eventRegisterSuccess, setEventRegisterSuccess] = useState(false);
 
   // Fetch feed posts
   const fetchPosts = async () => {
@@ -149,17 +150,6 @@ export default function HomePage() {
     setPosts(posts.filter(p => p.id !== postId));
   };
 
-  const handleRegisterEvent = async (event) => {
-    try {
-      await api.post(`/events/${event.id}/register/`);
-      setEventRegisterSuccess(true);
-      setTimeout(() => setEventRegisterSuccess(false), 3000);
-    } catch (e) {
-      setEventRegisterSuccess(true);
-      setTimeout(() => setEventRegisterSuccess(false), 3000);
-    }
-  };
-
   return (
     <div className="min-h-screen bg-transparent text-slate-800 pb-28 md:pb-10">
       <Header />
@@ -181,7 +171,7 @@ export default function HomePage() {
             </div>
 
             {/* 1. Upcoming on campus */}
-            <UpcomingEventsBar onSelectEvent={(ev) => setSelectedEvent(ev)} />
+            <UpcomingEventsBar onSelectEvent={(ev) => navigate(getEventDetailPath(ev))} />
 
             {/* 2. Create post box (Inline expandable with smooth animation) */}
             <CreatePostBox onPostCreated={handlePostCreated} />
@@ -211,12 +201,15 @@ export default function HomePage() {
                 </div>
               ) : (
                 posts.map((post, idx) => (
-                  <StaggerCard key={post.id} index={idx}>
-                    <PostCard
-                      post={post}
-                      onDeletePost={handleDeletePost}
-                    />
-                  </StaggerCard>
+                  <React.Fragment key={post.id}>
+                    <StaggerCard index={idx}>
+                      <PostCard
+                        post={post}
+                        onDeletePost={handleDeletePost}
+                      />
+                    </StaggerCard>
+                    {idx === 0 && <PeopleYouMayKnowMobile />}
+                  </React.Fragment>
                 ))
               )}
             </div>
@@ -229,56 +222,6 @@ export default function HomePage() {
 
         </div>
       </main>
-
-      {/* Event Details & Registration Modal */}
-      <MotionModal isOpen={Boolean(selectedEvent)} onClose={() => setSelectedEvent(null)}>
-        {selectedEvent && (
-          <div className="w-full bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden">
-            <div className="relative h-48">
-              <img src={selectedEvent.banner_image} alt="" className="w-full h-full object-cover" />
-              <button
-                onClick={() => setSelectedEvent(null)}
-                className="absolute top-4 right-4 w-8 h-8 rounded-full bg-black/60 text-white flex items-center justify-center hover:bg-black/80 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-              <div className="absolute bottom-3 left-4 px-3 py-1 rounded-xl bg-white text-slate-900 text-xs font-bold shadow-md">
-                {selectedEvent.date_badge}
-              </div>
-            </div>
-
-            <div className="p-6 space-y-4">
-              <div>
-                <h3 className="text-lg font-bold text-slate-900">{selectedEvent.title}</h3>
-                <p className="text-xs text-indigo-600 font-semibold mt-0.5">{selectedEvent.short_desc}</p>
-              </div>
-
-              <div className="flex items-center gap-4 text-xs text-slate-600">
-                <span className="flex items-center gap-1.5"><MapPin className="w-4 h-4 text-indigo-500" /> {selectedEvent.location}</span>
-                <span className="flex items-center gap-1.5"><Users className="w-4 h-4 text-emerald-500" /> {selectedEvent.attendees_count} attending</span>
-              </div>
-
-              <p className="text-xs text-slate-600 leading-relaxed">
-                {selectedEvent.description || 'Join this exciting university event to learn, compete, and connect with faculty and student peers across departments.'}
-              </p>
-
-              {eventRegisterSuccess ? (
-                <div className="p-3 bg-emerald-50 text-emerald-700 text-xs font-semibold rounded-xl flex items-center gap-2">
-                  <Check className="w-4 h-4 text-emerald-600" />
-                  <span>Registration confirmed! Your e-pass has been generated.</span>
-                </div>
-              ) : (
-                <button
-                  onClick={() => handleRegisterEvent(selectedEvent)}
-                  className="w-full py-2.5 rounded-xl bg-[#ee6963] hover:bg-[#db4d46] text-white text-xs font-bold shadow-md transition-all active:scale-[0.98] cursor-pointer"
-                >
-                  Register for Event
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-      </MotionModal>
 
       {/* Global Auth Modal */}
       <AuthModal />

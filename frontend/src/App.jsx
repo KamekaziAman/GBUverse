@@ -12,6 +12,7 @@ import CommunitiesPage from './pages/CommunitiesPage';
 import CommunityDetailPage from './pages/CommunityDetailPage';
 import TimeTablePage from './pages/TimeTablePage';
 import EventsPage from './pages/EventsPage';
+import EventDetailPage from './pages/EventDetailPage';
 import NoticesPage from './pages/NoticesPage';
 import LibraryPage from './pages/LibraryPage';
 import MarketplacePage from './pages/MarketplacePage';
@@ -41,6 +42,7 @@ export default function App() {
           <Route path="/communities/:identifier" element={<ProtectedRoute><CommunityDetailPage /></ProtectedRoute>} />
           <Route path="/timetable" element={<ProtectedRoute><TimeTablePage /></ProtectedRoute>} />
           <Route path="/events" element={<ProtectedRoute><EventsPage /></ProtectedRoute>} />
+          <Route path="/events/:identifier" element={<ProtectedRoute><EventDetailPage /></ProtectedRoute>} />
           <Route path="/notices" element={<ProtectedRoute><NoticesPage /></ProtectedRoute>} />
           <Route path="/library" element={<ProtectedRoute><LibraryPage /></ProtectedRoute>} />
           <Route path="/marketplace" element={<ProtectedRoute><MarketplacePage /></ProtectedRoute>} />

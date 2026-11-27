@@ -364,68 +364,160 @@ def seed_database():
     print("Creating campus events (Matches Screenshot)...")
     now = datetime.now(timezone.utc)
 
-    # Event 1: GBU Hackathon 2026 (OCT 12)
+    # Event 1: GBU Hackathon 2026
     e1 = Event.objects.create(
         title='GBU Hackathon 2026',
         slug='gbu-hackathon-2026',
         category='hackathon',
         short_desc='24H Build • Innovate • Collaborate',
         description='The flagship university annual hackathon where over 500+ students build groundbreaking software and hardware solutions over 24 continuous hours. Tracks include AI/ML, Web3, Smart Cities, HealthTech, and Open Innovation. Cash prize pool ₹2,50,000 + internship offers.',
-        banner_image='https://images.unsplash.com/photo-1504384308090-c894fdcc538d?w=800&auto=format&fit=crop&q=80',
-        date_badge='OCT 12',
-        start_date=now + timedelta(days=5),
-        end_date=now + timedelta(days=6),
-        location='Academic Block',
+        banner_image='https://images.unsplash.com/photo-1504384308090-c894fdcc538d?w=1000&auto=format&fit=crop&q=80',
+        start_date=now + timedelta(days=5, hours=3),
+        end_date=now + timedelta(days=6, hours=3),
+        registration_deadline=now + timedelta(days=4),
+        location='Academic Block A • Auditorium',
         organizer='GBU Coding Club & IEEE',
+        contact_email='codingclub@gbu.ac.in',
+        created_by=faculty,
         max_spots=500,
         attendees_count=418,
         registration_open=True,
         is_featured_campus=True,
-        tags=['Hackathon', 'Coding', 'Prizes', 'FreeFood']
+        tags=['Hackathon', 'Coding', 'Prizes', 'AI'],
+        highlights=[
+            '₹2,50,000 total prize pool & internship fast-tracks',
+            '24-hour mentorship from alumni & industry engineers',
+            'Midnight snacks, coffee bar, and official swags',
+        ],
     )
 
-    # Event 2: Machine Learning Workshop (OCT 18)
+    # Event 2: Machine Learning Workshop
     e2 = Event.objects.create(
         title='Machine Learning Workshop',
         slug='ml-workshop-2026',
         category='workshop',
         short_desc='Hands-on with real projects',
         description='Deep-dive workshop into PyTorch, Transformers, and LLM fine-tuning hosted by industry AI practitioners. Complete hands-on project deployed on GPU cloud instances.',
-        banner_image='https://images.unsplash.com/photo-1555949963-aa79dcee981c?w=800&auto=format&fit=crop&q=80',
-        date_badge='OCT 18',
-        start_date=now + timedelta(days=11),
-        end_date=now + timedelta(days=11, hours=6),
-        location='CSE Seminar Hall',
+        banner_image='https://images.unsplash.com/photo-1555949963-aa79dcee981c?w=1000&auto=format&fit=crop&q=80',
+        start_date=now + timedelta(days=11, hours=4),
+        end_date=now + timedelta(days=11, hours=10),
+        registration_deadline=now + timedelta(days=10),
+        location='CSE Seminar Hall, SOICT',
         organizer='IEEE GBU Student Branch',
+        contact_email='ieee@gbu.ac.in',
+        created_by=faculty,
         max_spots=120,
         attendees_count=104,
         registration_open=True,
         is_featured_campus=True,
-        tags=['AI/ML', 'Python', 'HandsOn']
+        tags=['AI/ML', 'Python', 'HandsOn'],
+        highlights=[
+            'Build and deploy a fine-tuned LLM pipeline',
+            'Certificate of completion from IEEE GBU',
+            'Open to all B.Tech, M.Tech & MCA students',
+        ],
     )
 
-    # Event 3: Euphoria 2026 (OCT 25)
+    # Event 3: Euphoria 2026
     e3 = Event.objects.create(
         title='Euphoria 2026',
         slug='euphoria-2026',
         category='cultural',
         short_desc='Annual Cultural Fest',
         description='Gautam Buddha University’s biggest annual cultural spectacle. Featuring celebrity EDM night, Battle of the Bands, Fashion Walk, Street Plays, Food Carnival, and Art installations.',
-        banner_image='https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=800&auto=format&fit=crop&q=80',
-        date_badge='OCT 25',
-        start_date=now + timedelta(days=18),
-        end_date=now + timedelta(days=20),
-        location='GBU Ground',
+        banner_image='https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=1000&auto=format&fit=crop&q=80',
+        start_date=now + timedelta(days=18, hours=11),
+        end_date=now + timedelta(days=20, hours=16),
+        location='GBU Main Ground & Amphitheatre',
         organizer='University Cultural Council',
+        contact_email='cultural@gbu.ac.in',
+        created_by=pritesh,
         max_spots=5000,
         attendees_count=2340,
         registration_open=True,
         is_featured_campus=True,
-        tags=['Cultural', 'LiveMusic', 'CelebrityNight', 'Dance']
+        tags=['Cultural', 'LiveMusic', 'CelebrityNight', 'Dance'],
+        highlights=[
+            'Pro-night live concert & DJ showcase',
+            '20+ inter-university cultural & art stages',
+            'Campus food carnival & student bazaar',
+        ],
     )
 
-    # Register Jane for Hackathon
+    # Event 4: Shaurya Inter-School Sports Meet (Sports)
+    e4 = Event.objects.create(
+        title='Shaurya Sports Championship',
+        slug='shaurya-sports-championship',
+        category='sports',
+        short_desc='Athletics • Cricket • Football • Badminton',
+        description='Annual inter-school sports tournament across GBU’s Olympic-grade outdoor stadium and indoor sports complex. Compete in cricket, football, basketball, badminton, and track events.',
+        banner_image='https://images.unsplash.com/photo-1461896836934-ffe607ba8211?w=1000&auto=format&fit=crop&q=80',
+        start_date=now + timedelta(days=8, hours=2),
+        end_date=now + timedelta(days=10, hours=12),
+        location='GBU Sports Complex & Cricket Ground',
+        organizer='GBU Sports Council',
+        contact_email='sports@gbu.ac.in',
+        created_by=pritesh,
+        max_spots=300,
+        attendees_count=214,
+        registration_open=True,
+        is_featured_campus=False,
+        tags=['Sports', 'Athletics', 'Tournament'],
+        highlights=[
+            'Medals, rolling trophies & sports merit certificates',
+            'Team and solo categories across 7 disciplines',
+        ],
+    )
+
+    # Event 5: CodeCraft & Design Clash (Competition)
+    e5 = Event.objects.create(
+        title='CodeCraft & UI Design Clash',
+        slug='codecraft-design-clash',
+        category='competition',
+        short_desc='ICPC-style DSA + Live Figma Battle',
+        description='Dual-track campus showdown featuring a 3-hour algorithmic programming contest and a parallel 3-hour rapid product design sprint.',
+        banner_image='https://images.unsplash.com/photo-1517245386807-bb43f82c33c4?w=1000&auto=format&fit=crop&q=80',
+        start_date=now + timedelta(days=14, hours=5),
+        end_date=now + timedelta(days=14, hours=9),
+        location='SOICT Innovation Lab 204',
+        organizer='Drishti Design & GCC',
+        contact_email='drishti@gbu.ac.in',
+        created_by=faculty,
+        max_spots=150,
+        attendees_count=96,
+        registration_open=True,
+        is_featured_campus=False,
+        tags=['Competition', 'DSA', 'UIUX'],
+        highlights=[
+            'Separate beginner & pro leaderboards',
+            'Direct interview referrals for top 3 finishers',
+        ],
+    )
+
+    # Event 6: Past Event (Orientation & Tech Expo)
+    e6 = Event.objects.create(
+        title='SOICT Autumn Tech Expo',
+        slug='soict-autumn-tech-expo',
+        category='workshop',
+        short_desc='Student Robotics & Cloud Showcase',
+        description='Past campus showcase highlighting 40+ student-built IoT, robotics, and cloud native capstone prototypes.',
+        banner_image='https://images.unsplash.com/photo-1540575467063-178a50c2df87?w=1000&auto=format&fit=crop&q=80',
+        start_date=now - timedelta(days=12),
+        end_date=(now - timedelta(days=12)) + timedelta(hours=6),
+        location='Meditation & Convention Centre',
+        organizer='School of ICT',
+        created_by=faculty,
+        max_spots=250,
+        attendees_count=228,
+        registration_open=False,
+        is_featured_campus=False,
+        tags=['Expo', 'Robotics', 'SOICT'],
+        highlights=['40+ live project booths', 'Faculty & alumni jury feedback'],
+    )
+
+    # Register Jane for Hackathon & Cultural Fest
     EventRegistration.objects.create(event=e1, user=jane, ticket_code='GBU-HACK-8419')
+    EventRegistration.objects.create(event=e6, user=jane, ticket_code='GBU-EXPO-3102', status='checked_in')
 
     print("Creating university notices (Matches Screenshot)...")
     Notice.objects.create(
